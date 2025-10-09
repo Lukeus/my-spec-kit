@@ -27,7 +27,7 @@ My Spec Kit provides a TypeScript-based interface to GitHub's spec-kit, allowing
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/my-spec-kit.git
+git clone https://github.com/lukeus/my-spec-kit.git
 cd my-spec-kit
 
 # Install dependencies
@@ -44,7 +44,7 @@ npm install -g .
 
 ```bash
 # Clone and setup
-git clone https://github.com/yourusername/my-spec-kit.git
+git clone https://github.com/lukeus/my-spec-kit.git
 cd my-spec-kit
 npm install
 npm run build
@@ -319,9 +319,8 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 ## 📞 Support
 
-- 🐛 [Report Issues](https://github.com/yourusername/my-spec-kit/issues)
-- 💬 [Discussions](https://github.com/yourusername/my-spec-kit/discussions)
-- 📧 Email: your.email@example.com
+- 🐛 [Report Issues](https://github.com/lukeus/my-spec-kit/issues)
+- 💬 [Discussions](https://github.com/lukeus/my-spec-kit/discussions)
 
 ---
 
