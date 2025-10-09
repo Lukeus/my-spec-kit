@@ -1,0 +1,89 @@
+# Personal Configuration Example
+# This is a basic configuration suitable for individual developers
+version: "1.0.0"
+name: "Personal Spec Kit"
+description: "My personal specification development toolkit"
+author: "developer@example.com"
+
+templates:
+  - id: "basic-feature"
+    name: "Basic Feature Spec"
+    description: "A simple template for feature specifications"
+    category: "feature"
+    templatePath: "./templates/basic-feature.md"
+    outputFormat: "markdown"
+    variables:
+      - name: "featureName"
+        type: "string"
+        description: "Name of the feature being specified"
+        required: true
+      - name: "description"
+        type: "string"
+        description: "Brief description of the feature"
+        required: true
+      - name: "priority"
+        type: "string"
+        description: "Priority level of the feature"
+        required: false
+        defaultValue: "medium"
+        validation:
+          enum: ["low", "medium", "high", "critical"]
+      - name: "estimatedEffort"
+        type: "string"
+        description: "Estimated development effort"
+        required: false
+        defaultValue: "TBD"
+
+  - id: "bug-report"
+    name: "Bug Report Template"
+    description: "Template for documenting bugs and issues"
+    category: "technical"
+    templatePath: "./templates/bug-report.md"
+    outputFormat: "markdown"
+    variables:
+      - name: "bugTitle"
+        type: "string"
+        description: "Title of the bug"
+        required: true
+      - name: "severity"
+        type: "string"
+        description: "Bug severity level"
+        required: true
+        validation:
+          enum: ["low", "medium", "high", "critical"]
+      - name: "stepsToReproduce"
+        type: "string"
+        description: "Steps to reproduce the bug"
+        required: true
+      - name: "expectedBehavior"
+        type: "string"
+        description: "What should happen"
+        required: true
+      - name: "actualBehavior"
+        type: "string"
+        description: "What actually happens"
+        required: true
+
+agents:
+  - id: "github-copilot"
+    name: "GitHub Copilot"
+    type: "github-copilot"
+    enabled: true
+    settings:
+      model: "gpt-4"
+      temperature: 0.3
+      maxTokens: 2048
+
+workflows: []
+
+settings:
+  outputDirectory: "./specifications"
+  defaultAgent: "github-copilot"
+  autoSave: true
+  validation:
+    enabled: true
+    strict: false
+  integrations:
+    git: true
+    github: true
+    vscode: true

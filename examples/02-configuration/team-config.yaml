@@ -1,0 +1,210 @@
+# Team Configuration Example
+# This configuration is designed for team collaboration with comprehensive templates
+version: "1.0.0"
+name: "Engineering Team Spec Kit"
+description: "Shared specification toolkit for the engineering team"
+author: "engineering-team@company.com"
+
+templates:
+  # Feature Development Templates
+  - id: "user-story"
+    name: "User Story Specification"
+    description: "Comprehensive user story template with acceptance criteria"
+    category: "feature"
+    templatePath: "./templates/user-story.md"
+    outputFormat: "markdown"
+    variables:
+      - name: "storyTitle"
+        type: "string"
+        description: "Title of the user story"
+        required: true
+      - name: "asA"
+        type: "string"
+        description: "User persona (As a...)"
+        required: true
+      - name: "iWant"
+        type: "string"
+        description: "Desired functionality (I want...)"
+        required: true
+      - name: "soThat"
+        type: "string"
+        description: "Business value (So that...)"
+        required: true
+      - name: "acceptanceCriteria"
+        type: "array"
+        description: "List of acceptance criteria"
+        required: true
+      - name: "storyPoints"
+        type: "number"
+        description: "Estimated story points"
+        required: false
+        validation:
+          min: 1
+          max: 21
+      - name: "epic"
+        type: "string"
+        description: "Related epic"
+        required: false
+
+  # API Documentation Templates
+  - id: "rest-api"
+    name: "REST API Specification"
+    description: "RESTful API endpoint documentation"
+    category: "api"
+    templatePath: "./templates/rest-api.md"
+    outputFormat: "markdown"
+    variables:
+      - name: "endpointName"
+        type: "string"
+        description: "Name of the API endpoint"
+        required: true
+      - name: "httpMethod"
+        type: "string"
+        description: "HTTP method"
+        required: true
+        validation:
+          enum: ["GET", "POST", "PUT", "PATCH", "DELETE"]
+      - name: "path"
+        type: "string"
+        description: "API endpoint path"
+        required: true
+      - name: "description"
+        type: "string"
+        description: "Endpoint description"
+        required: true
+      - name: "authentication"
+        type: "boolean"
+        description: "Requires authentication"
+        required: false
+        defaultValue: true
+      - name: "rateLimit"
+        type: "string"
+        description: "Rate limiting information"
+        required: false
+
+  # Product Requirements Templates
+  - id: "prd"
+    name: "Product Requirements Document"
+    description: "Comprehensive PRD template for product features"
+    category: "prd"
+    templatePath: "./templates/prd.md"
+    outputFormat: "markdown"
+    variables:
+      - name: "productName"
+        type: "string"
+        description: "Name of the product or feature"
+        required: true
+      - name: "productManager"
+        type: "string"
+        description: "Product manager responsible"
+        required: true
+      - name: "problemStatement"
+        type: "string"
+        description: "Problem being solved"
+        required: true
+      - name: "successMetrics"
+        type: "array"
+        description: "Key success metrics"
+        required: true
+      - name: "userPersonas"
+        type: "array"
+        description: "Target user personas"
+        required: true
+      - name: "launch_date"
+        type: "string"
+        description: "Target launch date"
+        required: false
+
+  # Technical Architecture Templates
+  - id: "tech-spec"
+    name: "Technical Specification"
+    description: "Technical design document template"
+    category: "technical"
+    templatePath: "./templates/tech-spec.md"
+    outputFormat: "markdown"
+    variables:
+      - name: "componentName"
+        type: "string"
+        description: "Name of the component or system"
+        required: true
+      - name: "architect"
+        type: "string"
+        description: "Technical architect responsible"
+        required: true
+      - name: "systemOverview"
+        type: "string"
+        description: "High-level system overview"
+        required: true
+      - name: "dependencies"
+        type: "array"
+        description: "System dependencies"
+        required: true
+      - name: "scalabilityRequirements"
+        type: "string"
+        description: "Scalability and performance requirements"
+        required: false
+      - name: "securityConsiderations"
+        type: "string"
+        description: "Security requirements and considerations"
+        required: false
+
+agents:
+  - id: "github-copilot"
+    name: "GitHub Copilot"
+    type: "github-copilot"
+    enabled: true
+    settings:
+      model: "gpt-4"
+      temperature: 0.2
+      maxTokens: 4096
+
+  - id: "openai-gpt4"
+    name: "OpenAI GPT-4"
+    type: "openai"
+    enabled: false
+    model: "gpt-4"
+    settings:
+      temperature: 0.3
+      maxTokens: 4096
+      topP: 0.9
+
+workflows:
+  - id: "feature-development"
+    name: "Feature Development Workflow"
+    description: "Standard workflow for new feature development"
+    enabled: true
+    steps:
+      - id: "user-story"
+        name: "Create User Story"
+        type: "template"
+        config:
+          templateId: "user-story"
+      - id: "tech-spec"
+        name: "Technical Specification"
+        type: "template"
+        config:
+          templateId: "tech-spec"
+        dependencies: ["user-story"]
+      - id: "api-spec"
+        name: "API Documentation"
+        type: "template"
+        config:
+          templateId: "rest-api"
+        dependencies: ["tech-spec"]
+    triggers:
+      - type: "manual"
+        config: {}
+
+settings:
+  outputDirectory: "./team-specs"
+  defaultAgent: "github-copilot"
+  autoSave: true
+  validation:
+    enabled: true
+    strict: true
+  integrations:
+    git: true
+    github: true
+    vscode: true
+    jira: true
+    confluence: true

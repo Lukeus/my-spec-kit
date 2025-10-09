@@ -1,0 +1,136 @@
+export interface SpecKitConfig {
+  version: string;
+  name: string;
+  description?: string;
+  author?: string;
+  templates: SpecTemplate[];
+  agents: AgentConfig[];
+  workflows: WorkflowConfig[];
+  settings: SpecKitSettings;
+}
+
+export interface SpecTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  category: 'api' | 'feature' | 'prd' | 'technical' | 'custom';
+  templatePath: string;
+  variables: TemplateVariable[];
+  outputFormat: 'markdown' | 'yaml' | 'json';
+}
+
+export interface TemplateVariable {
+  name: string;
+  type: 'string' | 'number' | 'boolean' | 'array' | 'object';
+  description?: string;
+  required: boolean;
+  defaultValue?: any;
+  validation?: ValidationRule;
+}
+
+export interface ValidationRule {
+  pattern?: string;
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  enum?: string[];
+}
+
+export interface AgentConfig {
+  id: string;
+  name: string;
+  type: 'github-copilot' | 'openai' | 'anthropic' | 'custom';
+  apiKey?: string;
+  model?: string;
+  settings: Record<string, any>;
+  enabled: boolean;
+}
+
+export interface WorkflowConfig {
+  id: string;
+  name: string;
+  description?: string;
+  steps: WorkflowStep[];
+  triggers: WorkflowTrigger[];
+  enabled: boolean;
+}
+
+export interface WorkflowStep {
+  id: string;
+  name: string;
+  type: 'template' | 'command' | 'validation' | 'agent';
+  config: Record<string, any>;
+  dependencies?: string[];
+}
+
+export interface WorkflowTrigger {
+  type: 'manual' | 'file-change' | 'git-hook' | 'schedule';
+  config: Record<string, any>;
+}
+
+export interface SpecKitSettings {
+  outputDirectory: string;
+  defaultAgent?: string;
+  autoSave: boolean;
+  validation: {
+    enabled: boolean;
+    strict: boolean;
+  };
+  integrations: {
+    git: boolean;
+    github: boolean;
+    vscode: boolean;
+  };
+}
+
+export interface SpecGenerationOptions {
+  templateId: string;
+  variables: Record<string, any>;
+  outputPath?: string;
+  agentId?: string;
+  validate?: boolean;
+}
+
+export interface SpecGenerationResult {
+  success: boolean;
+  outputPath?: string;
+  content?: string;
+  errors?: string[];
+  warnings?: string[];
+}
+
+export interface UserConfigProfile {
+  id: string;
+  name: string;
+  description?: string;
+  configPath: string;
+  isDefault: boolean;
+  lastModified: Date;
+}
+
+export interface CLICommand {
+  name: string;
+  description: string;
+  options: CLIOption[];
+  action: (...args: any[]) => Promise<void>;
+}
+
+export interface CLIOption {
+  flags: string;
+  description: string;
+  defaultValue?: any;
+  required?: boolean;
+}
+
+export class SpecKitWrapperError extends Error {
+  code: string;
+  context?: Record<string, any>;
+
+  constructor(message: string, code: string, context?: Record<string, any>) {
+    super(message);
+    this.name = 'SpecKitWrapperError';
+    this.code = code;
+    this.context = context;
+  }
+}
