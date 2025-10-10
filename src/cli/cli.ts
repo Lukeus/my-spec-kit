@@ -1,13 +1,352 @@
 #!/usr/bin/env node
 
+import * as fs from 'fs-extra';
+import * as path from 'path';
 import { Command } from 'commander';
 import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { MySpecKit } from '../index';
-import { SpecTemplate } from '../types';
+import {
+  DoctorCheckResult,
+  DoctorReport,
+  SpecKitConfig,
+  SpecTemplate,
+  SpecKitWrapperError,
+} from '../types';
+import { EnvironmentValidator } from '../lib/EnvironmentValidator';
 
 const program = new Command();
 const specKit = new MySpecKit();
+
+type Logger = Pick<typeof console, 'log' | 'warn' | 'error'>;
+
+interface ProjectNewOptions {
+  profile?: string;
+  description?: string;
+  here?: boolean;
+  force?: boolean;
+}
+
+interface ProjectNewContext {
+  specKit?: MySpecKit;
+  validator?: Pick<EnvironmentValidator, 'registerDefaultChecks' | 'validateOrThrow'>;
+  filesystem?: typeof fs;
+  cwd?: string;
+  logger?: Logger;
+}
+
+interface ProjectExtendOptions {
+  dryRun?: boolean;
+}
+
+interface ProjectExtendContext {
+  specKit?: MySpecKit;
+  validator?: Pick<EnvironmentValidator, 'registerDefaultChecks' | 'validateOrThrow'>;
+  cwd?: string;
+  logger?: Logger;
+}
+
+interface DoctorOptions {
+  json?: boolean;
+}
+
+interface DoctorContext {
+  specKit?: MySpecKit;
+  validator?: Pick<EnvironmentValidator, 'getDefaultCheckDescriptors'>;
+  logger?: Logger;
+  now?: () => Date;
+}
+
+export async function handleProjectNew(
+  projectName: string | undefined,
+  options: ProjectNewOptions,
+  context: ProjectNewContext = {}
+): Promise<void> {
+  const fsImpl = context.filesystem ?? fs;
+  const cwd = context.cwd ?? process.cwd();
+  const specKitInstance = context.specKit ?? specKit;
+  const validatorInstance =
+    context.validator ?? new EnvironmentValidator(specKitInstance.getConfigManager());
+  const logger = context.logger ?? console;
+
+  validatorInstance.registerDefaultChecks();
+  await validatorInstance.validateOrThrow();
+
+  const resolvedName = options.here ? '.' : projectName || (await promptForProjectName());
+
+  const targetDir = options.here ? cwd : path.resolve(cwd, resolvedName);
+
+  await prepareProjectDirectory(targetDir, options.force, fsImpl, logger);
+  await fsImpl.ensureDir(path.join(targetDir, 'specs'));
+  await fsImpl.ensureDir(path.join(targetDir, '.specify'));
+
+  const projectLabel = resolvedName === '.' ? path.basename(targetDir) : resolvedName;
+  const profileName = options.profile || projectLabel;
+
+  await specKitInstance.initialize();
+
+  const profiles = await specKitInstance.listProfiles();
+  let profile = profiles.find((p) => p.name === profileName);
+
+  if (!profile) {
+    profile = await specKitInstance.createProfile(profileName, options.description);
+    logger.log(chalk.green(`🆕 Created profile '${profileName}'`));
+  }
+
+  if (!profile) {
+    throw new SpecKitWrapperError('Failed to create or load profile', 'PROFILE_INIT_ERROR', {
+      profileName,
+    });
+  }
+
+  await specKitInstance.switchProfile(profile.id);
+
+  const currentConfig = specKitInstance.getConfig();
+  const configUpdates: Partial<SpecKitConfig> = {
+    name: projectLabel,
+  };
+
+  if (options.description) {
+    configUpdates.description = options.description;
+  }
+
+  if (currentConfig) {
+    configUpdates.settings = {
+      ...currentConfig.settings,
+      outputDirectory: './specs',
+    };
+  }
+
+  await specKitInstance.updateConfig(configUpdates);
+
+  logger.log(chalk.blue(`🌱 Preparing new Spec Kit project: ${projectLabel}`));
+  logger.log(chalk.gray(`Profile: ${profileName}`));
+  if (options.description) {
+    logger.log(chalk.gray(`Description: ${options.description}`));
+  }
+  logger.log(chalk.green('✅ Spec Kit project initialized successfully!'));
+  logger.log(chalk.gray('Next steps:'));
+  logger.log(chalk.gray('  • Run /speckit.specify to create your first spec.'));
+  logger.log(chalk.gray('  • Use /speckit.plan to capture your implementation plan.'));
+}
+
+export async function handleProjectExtend(
+  options: ProjectExtendOptions,
+  context: ProjectExtendContext = {}
+): Promise<void> {
+  const specKitInstance = context.specKit ?? specKit;
+  const validatorInstance =
+    context.validator ?? new EnvironmentValidator(specKitInstance.getConfigManager());
+  const logger = context.logger ?? console;
+
+  validatorInstance.registerDefaultChecks();
+  await validatorInstance.validateOrThrow();
+
+  const projectRoot = context.cwd ?? process.cwd();
+  const projectLabel = path.basename(projectRoot);
+  const dryRun = Boolean(options.dryRun);
+
+  logger.log(
+    chalk.blue(
+      dryRun
+        ? `🔍 Analyzing Spec Kit assets in '${projectLabel}' (dry run)`
+        : `🛠️ Synchronizing Spec Kit assets in '${projectLabel}'`
+    )
+  );
+
+  const result = await specKitInstance.synchronizeProject(projectRoot, { dryRun });
+
+  if (result.existing.length > 0) {
+    logger.log(
+      chalk.gray(
+        `Already present:
+  • ${result.existing.join('\n  • ')}`
+      )
+    );
+  }
+
+  if (dryRun && result.pending.length > 0) {
+    logger.log(
+      chalk.yellow(
+        `Missing artifacts:
+  • ${result.pending.join('\n  • ')}`
+      )
+    );
+  }
+
+  if (!dryRun && result.created.length > 0) {
+    logger.log(
+      chalk.green(
+        `Created:
+  • ${result.created.join('\n  • ')}`
+      )
+    );
+  }
+
+  switch (result.configChange) {
+    case 'updated':
+      logger.log(chalk.green('Configuration updated to use ./specs as output directory.'));
+      break;
+    case 'would-update':
+      logger.log(
+        chalk.yellow(
+          'Configuration would be updated to use ./specs as output directory (dry run).' 
+        )
+      );
+      break;
+    default:
+      logger.log(chalk.gray('Configuration output directory already points to ./specs.'));
+  }
+
+  if (dryRun) {
+    if (result.pending.length === 0 && result.configChange === 'none') {
+      logger.log(chalk.green('✅ Repository already meets Spec Kit requirements.'));
+    } else {
+      logger.log(chalk.blue('ℹ️ Re-run without --dry-run to scaffold missing assets safely.'));
+    }
+    return;
+  }
+
+  logger.log(chalk.green('✅ Spec Kit assets synchronized successfully!'));
+  logger.log(chalk.gray('Next steps:'));
+  logger.log(chalk.gray('  • Run /speckit.analyze to confirm spec alignment.'));
+  logger.log(chalk.gray('  • Use /speckit.plan or /speckit.specify for upcoming work.'));
+}
+
+export async function handleDoctor(
+  options: DoctorOptions,
+  context: DoctorContext = {}
+): Promise<void> {
+  const specKitInstance = context.specKit ?? specKit;
+  const validatorInstance =
+    context.validator ?? new EnvironmentValidator(specKitInstance.getConfigManager());
+  const logger = context.logger ?? console;
+  const now = (context.now ?? (() => new Date()))();
+
+  const checks: DoctorCheckResult[] = [];
+
+  for (const descriptor of validatorInstance.getDefaultCheckDescriptors()) {
+    try {
+      await descriptor.run();
+      checks.push({
+        id: `env:${descriptor.id}`,
+        name: descriptor.name,
+        category: 'environment',
+        status: 'pass',
+        message: descriptor.description,
+      });
+    } catch (error) {
+      const specError = error instanceof SpecKitWrapperError ? error : undefined;
+      const message = specError ? specError.message : String(error);
+      const remediation = specError?.remediation ?? descriptor.remediation;
+
+      checks.push({
+        id: `env:${descriptor.id}`,
+        name: descriptor.name,
+        category: 'environment',
+        status: 'fail',
+        message,
+        remediation,
+        context: specError?.context,
+      });
+    }
+  }
+
+  try {
+    const specChecks = await specKitInstance.runDiagnostics();
+    checks.push(...specChecks);
+  } catch (error) {
+    const specError = error instanceof SpecKitWrapperError ? error : undefined;
+    checks.push({
+      id: 'spec-kit-diagnostics',
+      name: 'Spec Kit diagnostics',
+      category: 'configuration',
+      status: 'fail',
+      message: specError ? specError.message : `Failed to run diagnostics: ${String(error)}`,
+      remediation:
+        specError?.remediation ?? 'Verify configuration and templates, then re-run my-spec-kit doctor.',
+      context: specError?.context,
+    });
+  }
+
+  const summary = checks.reduce(
+    (acc, check) => {
+      acc.total += 1;
+      if (check.status === 'pass') {
+        acc.passed += 1;
+      } else if (check.status === 'warn') {
+        acc.warnings += 1;
+      } else {
+        acc.failed += 1;
+      }
+      return acc;
+    },
+    { total: 0, passed: 0, failed: 0, warnings: 0 }
+  );
+
+  const report: DoctorReport = {
+    generatedAt: now.toISOString(),
+    summary,
+    checks,
+  };
+
+  if (options.json) {
+    logger.log(JSON.stringify(report, null, 2));
+    return;
+  }
+
+  logger.log(chalk.blue(`🩺 My Spec Kit Diagnostics`));
+  logger.log(chalk.gray(`Generated at ${report.generatedAt}`));
+  logger.log(
+    chalk.gray(
+      `Summary: ${summary.passed} passing, ${summary.warnings} warnings, ${summary.failed} failing`
+    )
+  );
+
+  const categoryOrder: Array<DoctorCheckResult['category']> = [
+    'environment',
+    'configuration',
+    'output',
+    'template',
+    'profile',
+  ];
+
+  const statusIcon = (status: DoctorCheckResult['status']) => {
+    switch (status) {
+      case 'pass':
+        return chalk.green('✔');
+      case 'warn':
+        return chalk.yellow('⚠');
+      case 'fail':
+      default:
+        return chalk.red('✖');
+    }
+  };
+
+  for (const category of categoryOrder) {
+    const categoryChecks = checks.filter((check) => check.category === category);
+    if (categoryChecks.length === 0) {
+      continue;
+    }
+
+    logger.log('');
+    logger.log(chalk.cyan.bold(category.toUpperCase()));
+
+    for (const check of categoryChecks) {
+      logger.log(`${statusIcon(check.status)} ${chalk.white(check.name)} — ${check.message}`);
+      if (check.remediation) {
+        logger.log(chalk.gray(`    ↳ ${check.remediation}`));
+      }
+    }
+  }
+
+  logger.log('');
+  if (summary.failed === 0) {
+    logger.log(chalk.green('✅ No blocking issues detected.')); 
+  } else {
+    logger.warn?.(chalk.red('❌ Blocking issues detected. Address failures above and re-run doctor.'));
+  }
+}
 
 program
   .name('my-spec-kit')
@@ -22,7 +361,7 @@ program
   .option('-d, --description <description>', 'Configuration description')
   .action(async (options) => {
     try {
-      console.log(chalk.blue('🌱 Initializing My Spec Kit...'));
+      console.log(chalk.blue('🌱 Initializing My Spec Kit…'));
 
       const name = options.name || (await promptForName());
       const description = options.description || (await promptForDescription());
@@ -32,10 +371,12 @@ program
         description,
       });
 
-      console.log(chalk.green('✅ Spec Kit initialized successfully!'));
-      console.log(chalk.gray(`Configuration saved as: ${name}`));
+      console.log(chalk.green('✅ Ready to generate specs!'));
+      console.log(chalk.gray(`Configuration stored as '${name}'.`));
+      console.log(chalk.gray('Next: run /speckit.specify to create your first artifact.'));
     } catch (error) {
-      console.error(chalk.red('❌ Error initializing spec kit:'), error);
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(chalk.red('❌ Initialization failed:'), message);
       process.exit(1);
     }
   });
@@ -49,17 +390,17 @@ program
   .option('-i, --interactive', 'Interactive mode for variable input')
   .action(async (templateId, options) => {
     try {
-      console.log(chalk.blue(`📝 Generating spec using template: ${templateId}`));
+      console.log(chalk.blue(`📝 Generating spec with '${templateId}'…`));
 
       await specKit.initialize();
       const templates = await specKit.listTemplates();
       const template = templates.find((t) => t.id === templateId);
 
       if (!template) {
-        console.error(chalk.red(`❌ Template '${templateId}' not found`));
-        console.log(chalk.yellow('Available templates:'));
+        console.error(chalk.red(`❌ Template '${templateId}' not found.`));
+        console.log(chalk.yellow('Try one of these templates instead:'));
         templates.forEach((t) => {
-          console.log(chalk.gray(`  - ${t.id}: ${t.name}`));
+          console.log(chalk.gray(`  • ${t.id} (${t.name})`));
         });
         process.exit(1);
       }
@@ -76,17 +417,60 @@ program
       const result = await specKit.generateSpec(templateId, variables, options.output);
 
       if (result.success) {
-        console.log(chalk.green('✅ Specification generated successfully!'));
-        console.log(chalk.gray(`Output: ${result.outputPath}`));
+        console.log(chalk.green('✅ Spec ready to review!'));
+        console.log(chalk.gray(`Saved to ${result.outputPath}`));
+        console.log(chalk.gray('Next: run /speckit.analyze to validate the plan.'));
       } else {
-        console.error(chalk.red('❌ Generation failed:'));
+        console.error(chalk.red('❌ Spec generation failed.'));
         result.errors?.forEach((error) => {
-          console.error(chalk.red(`  - ${error}`));
+          console.error(chalk.red(`  • ${error}`));
         });
         process.exit(1);
       }
     } catch (error) {
-      console.error(chalk.red('❌ Error generating specification:'), error);
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(chalk.red('❌ Unexpected error while generating specification:'), message);
+      process.exit(1);
+    }
+  });
+
+const projectCommand = program
+  .command('project')
+  .description('Manage Spec Kit project scaffolding');
+
+projectCommand
+  .command('new [project-name]')
+  .description('Scaffold a new Spec Kit workspace in a fresh or current directory')
+  .option('-p, --profile <name>', 'Profile name to create and activate')
+  .option('-d, --description <text>', 'Profile description')
+  .option('--here', 'Initialize in the current directory')
+  .option('-f, --force', 'Allow initialization when directory is not empty without confirmation')
+  .action(async (projectName: string | undefined, options: ProjectNewOptions) => {
+    try {
+      await handleProjectNew(projectName, options);
+    } catch (error) {
+      const message = error instanceof SpecKitWrapperError ? error.message : String(error);
+      console.error(chalk.red('❌ Project initialization failed:'), message);
+      if (error instanceof SpecKitWrapperError && error.remediation) {
+        console.error(chalk.yellow(`💡 ${error.remediation}`));
+      }
+      process.exit(1);
+    }
+  });
+
+projectCommand
+  .command('extend')
+  .description('Analyze current repository and scaffold missing Spec Kit assets')
+  .option('--dry-run', 'Report required changes without writing to disk')
+  .action(async (options: ProjectExtendOptions) => {
+    try {
+      await handleProjectExtend(options);
+    } catch (error) {
+      const message = error instanceof SpecKitWrapperError ? error.message : String(error);
+      console.error(chalk.red('❌ Project extend failed:'), message);
+      if (error instanceof SpecKitWrapperError && error.remediation) {
+        console.error(chalk.yellow(`💡 ${error.remediation}`));
+      }
       process.exit(1);
     }
   });
@@ -125,6 +509,22 @@ program
     }
   });
 
+program
+  .command('doctor')
+  .description('Diagnose environment and configuration issues')
+  .option('--json', 'Emit the diagnostic report as JSON')
+  .action(async (options: DoctorOptions) => {
+    try {
+      await handleDoctor(options);
+    } catch (error) {
+      console.error(
+        chalk.red('❌ Doctor command failed:'),
+        error instanceof Error ? error.message : error
+      );
+      process.exit(1);
+    }
+  });
+
 // Helper functions
 async function promptForName(): Promise<string> {
   const { name } = await inquirer.prompt([
@@ -148,6 +548,69 @@ async function promptForDescription(): Promise<string> {
     },
   ]);
   return description;
+}
+
+async function promptForProjectName(): Promise<string> {
+  const { projectName } = await inquirer.prompt([
+    {
+      type: 'input',
+      name: 'projectName',
+      message: 'Project directory name:',
+      default: 'my-spec-project',
+      validate: (input: string) => (input.trim().length > 0 ? true : 'Project name is required'),
+    },
+  ]);
+
+  return projectName.trim();
+}
+
+const RESUMABLE_ENTRIES = new Set(['specs', '.specify']);
+const IGNORED_ENTRIES = new Set(['.DS_Store', 'Thumbs.db']);
+
+async function prepareProjectDirectory(
+  targetDir: string,
+  force: boolean | undefined,
+  fsImpl: typeof fs,
+  logger: Logger
+): Promise<void> {
+  if (!(await fsImpl.pathExists(targetDir))) {
+    await fsImpl.ensureDir(targetDir);
+    return;
+  }
+
+  const contents = (await fsImpl.readdir(targetDir)).filter((entry) => !IGNORED_ENTRIES.has(entry));
+
+  if (contents.length === 0) {
+    return;
+  }
+
+  const unexpectedEntries = contents.filter((entry) => !RESUMABLE_ENTRIES.has(entry));
+
+  if (unexpectedEntries.length === 0) {
+    logger.log(
+      chalk.yellow(
+        `Detected partial Spec Kit setup in '${path.basename(targetDir)}'. Resuming initialization.`
+      )
+    );
+    return;
+  }
+
+  if (force) {
+    logger.warn(
+      chalk.yellow(
+        `--force supplied; continuing despite existing contents: ${unexpectedEntries.join(', ')}`
+      )
+    );
+    return;
+  }
+
+  throw new SpecKitWrapperError(
+    `Directory '${targetDir}' contains non-spec assets (${unexpectedEntries.join(
+      ', '
+    )}). Use --force to continue or clean up.`,
+    'PROJECT_DIR_NOT_EMPTY',
+    { targetDir, unexpected: unexpectedEntries }
+  );
 }
 
 async function promptForVariables(template: SpecTemplate): Promise<Record<string, any>> {
@@ -230,8 +693,10 @@ process.on('SIGINT', () => {
 });
 
 // Parse command line arguments
-if (process.argv.length === 2) {
-  program.help();
-} else {
-  program.parse();
+if (require.main === module) {
+  if (process.argv.length === 2) {
+    program.help();
+  } else {
+    program.parse();
+  }
 }

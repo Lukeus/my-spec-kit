@@ -178,7 +178,7 @@ export function mockSpawn(
  * Create a sample template content with variables
  */
 export function createSampleTemplateContent(): string {
-  return `# {{title}}
+  return `# {{featureName}}
 
 ## Description
 {{description}}
@@ -196,7 +196,7 @@ Priority: {{priority}}
  */
 export function createTestVariables(): Record<string, any> {
   return {
-    title: 'Test Feature',
+    featureName: 'Test Feature',
     description: 'This is a test feature description',
     priority: 'high',
     author: 'Test Author',

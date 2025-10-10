@@ -3,7 +3,12 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import * as yaml from 'yaml';
 import chalk from 'chalk';
+import { randomUUID } from 'crypto';
 import {
+  DoctorCheckResult,
+  ProjectSyncConfigChange,
+  ProjectSyncOptions,
+  ProjectSyncResult,
   SpecGenerationOptions,
   SpecGenerationResult,
   SpecKitWrapperError,
@@ -224,7 +229,7 @@ export class SpecKitWrapper {
    * Load template content from file
    */
   private async loadTemplate(templatePath: string): Promise<string> {
-    const fullPath = path.resolve(templatePath);
+    const fullPath = this.resolveTemplatePath(templatePath);
     if (!(await fs.pathExists(fullPath))) {
       throw new SpecKitWrapperError(
         `Template file not found: ${fullPath}`,
@@ -257,7 +262,205 @@ export class SpecKitWrapper {
     const outputDir = config?.settings.outputDirectory || './output';
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const extension = template.outputFormat === 'markdown' ? '.md' : `.${template.outputFormat}`;
+    const uniqueSuffix = randomUUID().split('-')[0];
+    const sanitizedName = template.name
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'spec';
 
-    return path.join(outputDir, `${template.name}-${timestamp}${extension}`);
+    return path.join(outputDir, `${sanitizedName}-${timestamp}-${uniqueSuffix}${extension}`);
+  }
+
+  /**
+   * Ensure project directories and configuration are aligned without touching non-spec assets.
+   */
+  async synchronizeProject(
+    projectRoot: string,
+    options: ProjectSyncOptions = {}
+  ): Promise<ProjectSyncResult> {
+    const dryRun = options.dryRun ?? false;
+    const expectedDirs = [
+      path.join(projectRoot, '.specify'),
+      path.join(projectRoot, '.specify', 'memory'),
+      path.join(projectRoot, 'specs'),
+    ];
+
+    const existing: string[] = [];
+    const created: string[] = [];
+    const pending: string[] = [];
+
+    for (const target of expectedDirs) {
+      if (await fs.pathExists(target)) {
+        existing.push(target);
+        continue;
+      }
+
+      if (dryRun) {
+        pending.push(target);
+      } else {
+        await fs.ensureDir(target);
+        created.push(target);
+      }
+    }
+
+    let configChange: ProjectSyncConfigChange = 'none';
+    const config = this.configManager.getConfig();
+
+    if (config && config.settings.outputDirectory !== './specs') {
+      configChange = dryRun ? 'would-update' : 'updated';
+
+      if (!dryRun) {
+        await this.configManager.updateConfig({
+          settings: {
+            ...config.settings,
+            outputDirectory: './specs',
+          },
+        });
+      }
+    }
+
+    const toRelative = (value: string) => {
+      const relative = path.relative(projectRoot, value);
+      return relative === '' ? '.' : relative.replace(/\\/g, '/');
+    };
+
+    return {
+      dryRun,
+      existing: existing.map(toRelative),
+      created: created.map(toRelative),
+      pending: pending.map(toRelative),
+      configChange,
+    };
+  }
+
+  /**
+   * Run lightweight diagnostics against the current configuration and templates.
+   */
+  async runDiagnostics(): Promise<DoctorCheckResult[]> {
+    const checks: DoctorCheckResult[] = [];
+    const configPath = this.configManager.getConfigPath();
+
+    let config = this.configManager.getConfig();
+
+    if (!config) {
+      try {
+        await this.configManager.loadConfig();
+        config = this.configManager.getConfig();
+      } catch (error) {
+        checks.push({
+          id: 'config-load',
+          name: 'Load configuration',
+          category: 'configuration',
+          status: 'fail',
+          message: `Unable to load configuration: ${error instanceof Error ? error.message : String(error)}`,
+          remediation: 'Run my-spec-kit init or verify the active profile configuration path.',
+          context: { configPath },
+        });
+        return checks;
+      }
+    }
+
+    if (!config) {
+      checks.push({
+        id: 'config-missing',
+        name: 'Configuration present',
+        category: 'configuration',
+        status: 'fail',
+        message: `No configuration found at '${configPath}'.`,
+        remediation: 'Create a new profile with my-spec-kit project new or set MY_SPEC_KIT_CONFIG.',
+        context: { configPath },
+      });
+      return checks;
+    }
+
+    checks.push({
+      id: 'config-present',
+      name: 'Configuration present',
+      category: 'configuration',
+      status: 'pass',
+      message: `Loaded '${config.name}' from ${configPath}.`,
+      context: { configPath, profileName: config.name },
+    });
+
+    const outputDir = config.settings.outputDirectory || './specs';
+    const configDir = path.dirname(configPath);
+    const resolvedOutput = path.isAbsolute(outputDir)
+      ? outputDir
+      : path.resolve(configDir, outputDir);
+
+    const outputExists = await fs.pathExists(resolvedOutput);
+
+    if (outputExists) {
+      checks.push({
+        id: 'output-directory',
+        name: 'Output directory',
+        category: 'output',
+        status: 'pass',
+        message: `Output directory exists at ${resolvedOutput}.`,
+        context: { outputDir: outputDir, resolvedPath: resolvedOutput },
+      });
+    } else {
+      checks.push({
+        id: 'output-directory',
+        name: 'Output directory',
+        category: 'output',
+        status: 'warn',
+        message: `Configured output directory '${outputDir}' does not exist yet.`,
+        remediation: 'Run my-spec-kit project extend to scaffold missing directories.',
+        context: { outputDir: outputDir, resolvedPath: resolvedOutput },
+      });
+    }
+
+    for (const template of config.templates) {
+      const resolvedPath = this.resolveTemplatePath(template.templatePath);
+      const templateId = template.id;
+      const templateExists = await fs.pathExists(resolvedPath);
+      const relativePath = path.relative(process.cwd(), resolvedPath) || resolvedPath;
+
+      if (templateExists) {
+        checks.push({
+          id: `template:${templateId}`,
+          name: `Template '${templateId}'`,
+          category: 'template',
+          status: 'pass',
+          message: `Template path resolved successfully (${relativePath}).`,
+          context: {
+            templateId,
+            templatePath: template.templatePath,
+            resolvedPath,
+          },
+        });
+      } else {
+        checks.push({
+          id: `template:${templateId}`,
+          name: `Template '${templateId}'`,
+          category: 'template',
+          status: 'fail',
+          message: `Template file missing at ${resolvedPath}.`,
+          remediation: `Ensure the templatePath for '${templateId}' points to an existing file.`,
+          context: {
+            templateId,
+            templatePath: template.templatePath,
+            resolvedPath,
+          },
+        });
+      }
+    }
+
+    return checks;
+  }
+
+  /**
+   * Resolve template paths relative to the configuration directory when not absolute.
+   */
+  private resolveTemplatePath(templatePath: string): string {
+    if (path.isAbsolute(templatePath)) {
+      return templatePath;
+    }
+
+    const configPath = this.configManager.getConfigPath();
+    const configDir = path.dirname(configPath);
+
+    return path.resolve(configDir, templatePath);
   }
 }

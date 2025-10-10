@@ -264,6 +264,74 @@ describe('SpecKitWrapper', () => {
       expect(result.errors?.[0]).toContain('Template file not found');
     });
 
+    it('should resolve relative template paths based on config location', async () => {
+      const templateDir = path.join(tempDir, 'profiles', 'templates');
+      const templatePath = path.join(templateDir, 'feature-spec.md');
+      await fs.ensureDir(templateDir);
+      await writeTemplateToFile(createSampleTemplateContent(), templatePath);
+
+      const configWithRelative = {
+        ...VALID_CONFIG,
+        templates: VALID_CONFIG.templates.map((template) =>
+          template.id === 'feature-spec'
+            ? {
+                ...template,
+                templatePath: `./profiles/templates/${path.basename(templatePath)}`,
+              }
+            : template
+        ),
+      };
+
+      await writeConfigToFile(configWithRelative, configPath);
+      await configManager.loadConfig();
+
+      const options = {
+        templateId: 'feature-spec',
+        variables: createTestVariables(),
+      };
+
+      const originalCwd = process.cwd();
+      const tempWorkingDir = await createTempDir();
+      process.chdir(tempWorkingDir);
+
+      try {
+        const result = await specKitWrapper.generateSpec(options);
+        expect(result.success).toBe(true);
+      } finally {
+        process.chdir(originalCwd);
+        await cleanupTempDir(tempWorkingDir);
+      }
+    });
+
+    it('should respect absolute template paths without modification', async () => {
+      const absoluteTemplatePath = path.join(tempDir, 'absolute-template.md');
+      await writeTemplateToFile(createSampleTemplateContent(), absoluteTemplatePath);
+
+      const configWithAbsolute = {
+        ...VALID_CONFIG,
+        templates: VALID_CONFIG.templates.map((template) =>
+          template.id === 'feature-spec'
+            ? {
+                ...template,
+                templatePath: absoluteTemplatePath,
+              }
+            : template
+        ),
+      };
+
+      await writeConfigToFile(configWithAbsolute, configPath);
+      await configManager.loadConfig();
+
+      const options = {
+        templateId: 'feature-spec',
+        variables: createTestVariables(),
+      };
+
+      const result = await specKitWrapper.generateSpec(options);
+
+      expect(result.success).toBe(true);
+    });
+
     it('should clean up temporary files after processing', async () => {
       const templatePath = path.join(tempDir, 'templates', 'feature-spec.md');
       await writeTemplateToFile(createSampleTemplateContent(), templatePath);
@@ -286,9 +354,10 @@ describe('SpecKitWrapper', () => {
       await writeTemplateToFile(templateContent, templatePath);
 
       const variables = {
-        title: 'My Test Feature',
+        featureName: 'My Test Feature',
         description: 'This is a comprehensive test',
         priority: 'critical',
+        title: 'My Test Feature',
       };
 
       const options = {
@@ -313,9 +382,10 @@ Description: {{ description }}
       await writeTemplateToFile(templateContent, templatePath);
 
       const variables = {
-        title: 'Complex Test',
+        featureName: 'Complex Test',
         description: 'Testing variable patterns',
         priority: 'high',
+        title: 'Complex Test',
       };
 
       const options = {
@@ -515,6 +585,9 @@ Description: {{ description }}
       await writeTemplateToFile(templateContent, templatePath);
 
       const variables = {
+        featureName: 'Nested Variable Test',
+        description: 'Nested variable substitution',
+        priority: 'high',
         'user.name': 'John Doe',
         'user.email': 'john@example.com',
       };
@@ -536,6 +609,9 @@ Description: {{ description }}
       await writeTemplateToFile(templateContent, templatePath);
 
       const variables = {
+        featureName: 'Special Character Test',
+        description: 'Includes special characters',
+        priority: 'medium',
         content: 'Special chars: $@#%^&*()[]{}',
       };
 
@@ -556,6 +632,9 @@ Description: {{ description }}
       await writeTemplateToFile(templateContent, templatePath);
 
       const variables = {
+        featureName: 'Type Conversion Test',
+        description: 'Converts non-string values',
+        priority: 'low',
         count: 42,
         active: true,
         items: ['a', 'b', 'c'],
@@ -647,6 +726,59 @@ Description: {{ description }}
       const result = await specKitWrapper.generateSpec(options);
 
       expect(result.outputPath).toMatch(/\.yaml$/);
+    });
+  });
+
+  describe('runDiagnostics', () => {
+    beforeEach(async () => {
+      await writeConfigToFile(VALID_CONFIG, configPath);
+      await configManager.loadConfig();
+    });
+
+    it('should report passing checks when configuration and templates are aligned', async () => {
+      const templateDir = path.join(tempDir, 'templates');
+      await fs.ensureDir(templateDir);
+      await writeTemplateToFile(SAMPLE_FEATURE_TEMPLATE_CONTENT, path.join(templateDir, 'feature-spec.md'));
+      await writeTemplateToFile(SAMPLE_FEATURE_TEMPLATE_CONTENT, path.join(templateDir, 'api-spec.md'));
+      await fs.ensureDir(path.join(tempDir, 'specs'));
+
+      const checks = await specKitWrapper.runDiagnostics();
+      const byId = Object.fromEntries(checks.map((check) => [check.id, check]));
+
+      expect(byId['config-present']).toBeDefined();
+      expect(byId['config-present'].status).toBe('pass');
+      expect(byId['output-directory']?.status).toBe('pass');
+      expect(byId['template:feature-spec']?.status).toBe('pass');
+      expect(byId['template:api-spec']?.status).toBe('pass');
+    });
+
+    it('should warn and fail when output directory or templates are missing', async () => {
+      const templateDir = path.join(tempDir, 'templates');
+      await fs.ensureDir(templateDir);
+      await writeTemplateToFile(SAMPLE_FEATURE_TEMPLATE_CONTENT, path.join(templateDir, 'feature-spec.md'));
+
+      const checks = await specKitWrapper.runDiagnostics();
+      const missingTemplate = checks.find((check) => check.id === 'template:api-spec');
+      const outputDirCheck = checks.find((check) => check.id === 'output-directory');
+
+      expect(outputDirCheck?.status).toBe('warn');
+      expect(outputDirCheck?.remediation).toContain('project extend');
+      expect(missingTemplate?.status).toBe('fail');
+      expect(missingTemplate?.remediation).toContain('Ensure the templatePath');
+    });
+
+    it('should fail gracefully when configuration cannot be loaded', async () => {
+      await fs.writeFile(configPath, 'invalid: : yaml');
+
+      const freshManager = new ConfigManager(configPath);
+      const freshWrapper = new SpecKitWrapper(freshManager);
+
+      const checks = await freshWrapper.runDiagnostics();
+
+      expect(checks).toHaveLength(1);
+      expect(checks[0].id).toBe('config-load');
+      expect(checks[0].status).toBe('fail');
+      expect(checks[0].remediation).toContain('my-spec-kit init');
     });
   });
 });

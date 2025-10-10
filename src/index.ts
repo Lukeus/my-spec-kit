@@ -1,6 +1,11 @@
 import { SpecKitWrapper } from './lib/SpecKitWrapper';
 import { ConfigManager } from './config/ConfigManager';
-import { SpecKitConfig } from './types';
+import {
+  DoctorCheckResult,
+  ProjectSyncOptions,
+  ProjectSyncResult,
+  SpecKitConfig,
+} from './types';
 
 /**
  * Main entry point for the My Spec Kit application
@@ -22,6 +27,8 @@ export class MySpecKit {
   async initialize(config?: Partial<SpecKitConfig>): Promise<void> {
     if (config) {
       await this.configManager.updateConfig(config);
+    } else if (!this.configManager.getConfig()) {
+      await this.configManager.loadConfig();
     }
     await this.wrapper.initialize();
   }
@@ -60,11 +67,32 @@ export class MySpecKit {
   }
 
   /**
+   * Expose the underlying ConfigManager for advanced operations.
+   */
+  getConfigManager(): ConfigManager {
+    return this.configManager;
+  }
+
+  /**
    * Update configuration
    */
   async updateConfig(config: Partial<SpecKitConfig>): Promise<void> {
     await this.configManager.updateConfig(config);
     await this.wrapper.reloadConfig();
+  }
+
+  /**
+   * Synchronize the current project without mutating non-spec assets.
+   */
+  async synchronizeProject(
+    projectRoot: string,
+    options?: ProjectSyncOptions
+  ): Promise<ProjectSyncResult> {
+    if (!this.configManager.getConfig()) {
+      await this.configManager.loadConfig();
+    }
+
+    return this.wrapper.synchronizeProject(projectRoot, options ?? {});
   }
 
   /**
@@ -87,6 +115,17 @@ export class MySpecKit {
   async switchProfile(profileId: string) {
     await this.configManager.switchProfile(profileId);
     await this.wrapper.reloadConfig();
+  }
+
+  /**
+   * Run diagnostics capturing configuration and template issues.
+   */
+  async runDiagnostics(): Promise<DoctorCheckResult[]> {
+    if (!this.configManager.getConfig()) {
+      await this.configManager.loadConfig();
+    }
+
+    return this.wrapper.runDiagnostics();
   }
 }
 

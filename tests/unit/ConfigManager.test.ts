@@ -2,7 +2,7 @@ import * as fs from 'fs-extra';
 import * as path from 'path';
 import * as os from 'os';
 import { ConfigManager } from '../../src/config/ConfigManager';
-import { SpecKitWrapperError } from '../../src/types';
+import { SpecKitConfig, SpecKitWrapperError } from '../../src/types';
 import { 
   createTempDir, 
   cleanupTempDir, 
@@ -142,6 +142,48 @@ describe('ConfigManager', () => {
       await expect(configManager.updateConfig(invalidUpdates)).rejects.toThrow();
     });
 
+    it('should preserve nested settings when performing partial updates', async () => {
+      await writeConfigToFile(VALID_CONFIG, configPath);
+      await configManager.loadConfig();
+
+      const settingsPatch: Partial<SpecKitConfig['settings']> = {
+        outputDirectory: './custom-specs',
+      };
+
+      await configManager.updateConfig({
+        settings: settingsPatch as unknown as SpecKitConfig['settings'],
+      } as Partial<SpecKitConfig>);
+
+      const config = configManager.getConfig();
+      expect(config?.settings.outputDirectory).toBe('./custom-specs');
+      expect(config?.settings.validation).toEqual(VALID_CONFIG.settings.validation);
+      expect(config?.settings.integrations).toEqual(VALID_CONFIG.settings.integrations);
+    });
+
+    it('should replace array fields when updates provide new values', async () => {
+      await writeConfigToFile(VALID_CONFIG, configPath);
+      await configManager.loadConfig();
+
+      const updatedTemplates = [
+        {
+          id: 'new-template',
+          name: 'New Template',
+          category: 'feature' as const,
+          templatePath: './templates/new-template.md',
+          outputFormat: 'markdown' as const,
+          variables: [],
+        },
+      ];
+
+      await configManager.updateConfig({
+        templates: updatedTemplates,
+      });
+
+      const config = configManager.getConfig();
+      expect(config?.templates).toEqual(updatedTemplates);
+      expect(config?.templates).toHaveLength(1);
+    });
+
     it('should persist updates to disk', async () => {
       await writeConfigToFile(VALID_CONFIG, configPath);
       await configManager.loadConfig();
@@ -188,16 +230,13 @@ describe('ConfigManager', () => {
     it('should handle write permission errors', async () => {
       await configManager.loadConfig();
 
-      // Make parent directory read-only
-      const parentDir = path.dirname(configPath);
-      await fs.chmod(parentDir, 0o444);
+      const blockingFile = path.join(tempDir, 'blocked');
+      await fs.ensureDir(tempDir);
+      await fs.writeFile(blockingFile, 'locked');
 
-      try {
-        await expect(configManager.saveConfig()).rejects.toThrow(SpecKitWrapperError);
-      } finally {
-        // Restore permissions for cleanup
-        await fs.chmod(parentDir, 0o755);
-      }
+      (configManager as any).configPath = path.join(blockingFile, 'config.yaml');
+
+      await expect(configManager.saveConfig()).rejects.toThrow(SpecKitWrapperError);
     });
   });
 

@@ -44,9 +44,10 @@
     "chalk": "^4.1.2",
     "inquirer": "^8.2.6",
     "fs-extra": "^11.2.0",
-    "yaml": "^2.3.4",
-    "axios": "^1.6.2",
-    "zod": "^3.22.4"
+  "yaml": "^2.3.4",
+  "axios": "^1.6.2",
+  "zod": "^3.22.4",
+  "lodash.merge": "^4.6.2"
   },
   "devDependencies": {
     "@types/node": "^20.10.4",

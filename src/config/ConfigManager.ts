@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as yaml from 'yaml';
 import { z } from 'zod';
+import merge from 'lodash.merge';
 import { SpecKitConfig, SpecKitWrapperError, UserConfigProfile } from '../types';
 
 // Zod schemas for validation
@@ -140,6 +141,13 @@ export class ConfigManager {
   }
 
   /**
+   * Get the active configuration file path
+   */
+  getConfigPath(): string {
+    return this.configPath;
+  }
+
+  /**
    * Update configuration
    */
   async updateConfig(updates: Partial<SpecKitConfig>): Promise<void> {
@@ -147,15 +155,27 @@ export class ConfigManager {
       await this.loadConfig();
     }
 
-    if (this.config) {
-      // Deep merge the updates
-      this.config = { ...this.config, ...updates };
-
-      // Validate the updated configuration
-      this.config = SpecKitConfigSchema.parse(this.config);
-
-      await this.saveConfig();
+    if (!this.config) {
+      throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR', {
+        path: this.configPath,
+      });
     }
+
+    const merged = merge({}, this.config, updates);
+
+    if (Array.isArray(updates.templates)) {
+      merged.templates = updates.templates;
+    }
+    if (Array.isArray(updates.agents)) {
+      merged.agents = updates.agents;
+    }
+    if (Array.isArray(updates.workflows)) {
+      merged.workflows = updates.workflows;
+    }
+
+    this.config = SpecKitConfigSchema.parse(merged);
+
+    await this.saveConfig();
   }
 
   /**
@@ -289,7 +309,7 @@ export class ConfigManager {
       author: os.userInfo().username,
       templates: [
         {
-          id: 'basic-feature',
+          id: 'feature-spec',
           name: 'Basic Feature Spec',
           description: 'A basic template for feature specifications',
           category: 'feature',

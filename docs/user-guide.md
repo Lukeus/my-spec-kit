@@ -36,17 +36,28 @@ Welcome to My Spec Kit! This guide will help you get started with using My Spec 
 
 ### First Steps
 
-1. **Initialize your configuration:**
+1. **Create a fresh Spec Kit workspace:**
    ```bash
-   my-spec-kit init --name "My Project Kit" --description "Custom spec kit for my development work"
+   my-spec-kit project new my-spec-project --profile "Starter"
    ```
+   - The environment validator confirms `specify`, git status, and writable config paths before writing files.
+   - If `.specify/` or `specs/` already exist, the command resumes setup instead of overwriting contents. Use `--force` only if you intentionally want to ignore other files.
+   - On completion the CLI prints follow-up slash commands such as `/speckit.specify` and `/speckit.plan`.
 
-2. **Check your configuration:**
+2. **Onboard an existing repository:**
+   ```bash
+   cd existing-repo
+   my-spec-kit project extend --dry-run
+   ```
+   - Review the dry-run report for missing directories or configuration updates.
+   - Re-run without `--dry-run` to scaffold required assets once the plan looks correct. The command only touches `.specify/` and `specs/` plus the output directory setting.
+
+3. **Check your configuration:**
    ```bash
    my-spec-kit config
    ```
 
-3. **Generate your first specification:**
+4. **Generate your first specification:**
    ```bash
    my-spec-kit generate basic-feature --interactive
    ```
@@ -64,11 +75,18 @@ my-spec-kit --help
 # Initialize configuration
 my-spec-kit init [options]
 
+# Scaffold or extend projects
+my-spec-kit project new [project-name] [options]
+my-spec-kit project extend [options]
+
 # Generate specifications
 my-spec-kit generate <template-id> [options]
 
 # Show current configuration
 my-spec-kit config
+
+# Diagnose environment and configuration issues
+my-spec-kit doctor [--json]
 ```
 
 ### Interactive Mode
@@ -102,6 +120,35 @@ my-spec-kit generate basic-feature --output ./specs/auth-feature.md
 ```
 
 This uses default values or placeholders for variables.
+
+### Doctor Command
+
+Use the doctor command to audit your environment, configuration, and templates:
+
+```bash
+my-spec-kit doctor
+```
+
+- Results are grouped by category (environment, configuration, output, templates).
+- Each failure includes actionable remediation guidance; warnings highlight optional follow-up work.
+- Use `--json` to integrate with other tooling or capture diagnostics programmatically.
+
+### Project Extend Workflow
+
+Run a dry run first to see what the CLI would change:
+
+```bash
+my-spec-kit project extend --dry-run
+```
+
+- `existing` paths remain untouched; `pending` entries highlight directories to be created.
+- When ready, drop the flag to scaffold missing artifacts:
+
+```bash
+my-spec-kit project extend
+```
+
+The command updates the configuration output directory to `./specs` if needed and then prints recommended slash commands for the next step.
 
 ## Configuration
 
@@ -398,6 +445,15 @@ settings:
 1. List available templates: Check configuration
 2. Verify template ID spelling
 3. Check templatePath exists
+
+#### Extend Command Blocked
+
+**Problem:** `project extend` exits with `PROJECT_DIR_NOT_EMPTY`
+
+**Solutions:**
+1. Ensure only `.specify/` and `specs/` exist in the target directory before running the command. Other files cause the safety check to stop.
+2. Use `my-spec-kit project extend --dry-run` to confirm which paths will be created.
+3. Pass `--force` only after reviewing backups; the flag tells the CLI to proceed even when unrelated files are present.
 
 #### Generation Failures
 

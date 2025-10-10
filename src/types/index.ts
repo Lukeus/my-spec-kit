@@ -100,6 +100,52 @@ export interface SpecGenerationResult {
   warnings?: string[];
 }
 
+export interface ProjectSyncOptions {
+  dryRun?: boolean;
+}
+
+export type ProjectSyncConfigChange = 'none' | 'updated' | 'would-update';
+
+export interface ProjectSyncResult {
+  dryRun: boolean;
+  existing: string[];
+  created: string[];
+  pending: string[];
+  configChange: ProjectSyncConfigChange;
+}
+
+export type DoctorCheckStatus = 'pass' | 'fail' | 'warn';
+
+export type DoctorCheckCategory =
+  | 'environment'
+  | 'configuration'
+  | 'output'
+  | 'template'
+  | 'profile';
+
+export interface DoctorCheckResult {
+  id: string;
+  name: string;
+  category: DoctorCheckCategory;
+  status: DoctorCheckStatus;
+  message: string;
+  remediation?: string;
+  context?: Record<string, any>;
+}
+
+export interface DoctorReportSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  warnings: number;
+}
+
+export interface DoctorReport {
+  generatedAt: string;
+  summary: DoctorReportSummary;
+  checks: DoctorCheckResult[];
+}
+
 export interface UserConfigProfile {
   id: string;
   name: string;
@@ -126,11 +172,18 @@ export interface CLIOption {
 export class SpecKitWrapperError extends Error {
   code: string;
   context?: Record<string, any>;
+  remediation?: string;
 
-  constructor(message: string, code: string, context?: Record<string, any>) {
+  constructor(
+    message: string,
+    code: string,
+    context?: Record<string, any>,
+    remediation?: string
+  ) {
     super(message);
     this.name = 'SpecKitWrapperError';
     this.code = code;
     this.context = context;
+    this.remediation = remediation;
   }
 }

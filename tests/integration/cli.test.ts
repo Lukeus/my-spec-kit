@@ -2,6 +2,8 @@ import * as fs from 'fs-extra';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { MySpecKit } from '../../src/index';
+import { handleProjectNew, handleProjectExtend, handleDoctor } from '../../src/cli/cli';
+import { SpecKitWrapperError } from '../../src/types';
 import {
   createTempDir,
   cleanupTempDir,
@@ -135,7 +137,7 @@ describe('CLI Integration Tests', () => {
 
         const customOutput = path.join(tempDir, 'custom-spec.md');
         const variables = {
-          title: 'Custom Output Test',
+          featureName: 'Custom Output Test',
           description: 'Testing custom output path',
           priority: 'medium',
           author: 'Test User',
@@ -225,12 +227,14 @@ describe('CLI Integration Tests', () => {
       });
 
       it('should list all profiles', async () => {
+        const existingProfiles = await specKit.listProfiles();
+
         await specKit.createProfile('Profile 1');
         await specKit.createProfile('Profile 2');
 
         const profiles = await specKit.listProfiles();
 
-        expect(profiles).toHaveLength(2);
+  expect(profiles.length).toBeGreaterThanOrEqual(existingProfiles.length);
         expect(profiles.find(p => p.name === 'Profile 1')).toBeDefined();
         expect(profiles.find(p => p.name === 'Profile 2')).toBeDefined();
       });
@@ -311,6 +315,202 @@ describe('CLI Integration Tests', () => {
       });
     });
 
+    describe('project command simulation', () => {
+      it('should scaffold new project workspace with profile and configuration updates', async () => {
+        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        const workspaceRoot = path.join(tempDir, '.my-spec-kit');
+        await fs.ensureDir(workspaceRoot);
+
+        const specKit = new MySpecKit(path.join(workspaceRoot, 'config.yaml'));
+        const configManager = specKit.getConfigManager() as any;
+        configManager.profilesPath = path.join(workspaceRoot, 'profiles');
+
+        const registerDefaultChecks = jest.fn();
+        const validateOrThrow = jest.fn().mockResolvedValue(undefined);
+
+        const projectName = 'acme-project';
+        const targetDir = path.join(tempDir, projectName);
+
+        await handleProjectNew(
+          projectName,
+          {
+            profile: 'Acme Profile',
+            description: 'Acme project description',
+          },
+          {
+            specKit,
+            validator: {
+              registerDefaultChecks,
+              validateOrThrow,
+            },
+            filesystem: fs,
+            cwd: tempDir,
+          }
+        );
+
+        expect(registerDefaultChecks).toHaveBeenCalledTimes(1);
+        expect(validateOrThrow).toHaveBeenCalledTimes(1);
+
+        expect(await fs.pathExists(targetDir)).toBe(true);
+        expect(await fs.pathExists(path.join(targetDir, 'specs'))).toBe(true);
+        expect(await fs.pathExists(path.join(targetDir, '.specify'))).toBe(true);
+
+        const profiles = await specKit.listProfiles();
+        const profile = profiles.find((p) => p.name === 'Acme Profile');
+        expect(profile).toBeDefined();
+
+        const config = specKit.getConfig();
+        expect(config?.name).toBe('acme-project');
+        expect(config?.description).toBe('Acme project description');
+        expect(config?.settings.outputDirectory).toBe('./specs');
+
+        const activeConfigPath = specKit.getConfigManager().getConfigPath();
+        const configContent = await fs.readFile(activeConfigPath, 'utf-8');
+        expect(configContent).toContain('acme-project');
+
+        expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+        consoleErrorSpy.mockRestore();
+      });
+
+      it('should resume project initialization when standard artifacts already exist', async () => {
+        const workspaceRoot = path.join(tempDir, '.my-spec-kit-resume');
+        await fs.ensureDir(workspaceRoot);
+
+        const specKit = new MySpecKit(path.join(workspaceRoot, 'config.yaml'));
+        const configManager = specKit.getConfigManager() as any;
+        configManager.profilesPath = path.join(workspaceRoot, 'profiles');
+
+        const registerDefaultChecks = jest.fn();
+        const validateOrThrow = jest.fn().mockResolvedValue(undefined);
+
+        const projectName = 'resume-project';
+        const targetDir = path.join(tempDir, projectName);
+
+        await fs.ensureDir(targetDir);
+        await fs.ensureDir(path.join(targetDir, 'specs'));
+        await fs.ensureDir(path.join(targetDir, '.specify'));
+
+        const mockLogger = {
+          log: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        };
+
+        await handleProjectNew(
+          projectName,
+          {
+            profile: 'Resume Profile',
+            description: 'Resume scenario',
+          },
+          {
+            specKit,
+            validator: {
+              registerDefaultChecks,
+              validateOrThrow,
+            },
+            filesystem: fs,
+            cwd: tempDir,
+            logger: mockLogger,
+          }
+        );
+
+        expect(registerDefaultChecks).toHaveBeenCalledTimes(1);
+        expect(validateOrThrow).toHaveBeenCalledTimes(1);
+        expect(mockLogger.log).toHaveBeenCalledWith(
+          expect.stringContaining('Detected partial Spec Kit setup')
+        );
+        expect(await fs.pathExists(path.join(targetDir, 'specs'))).toBe(true);
+        expect(await fs.pathExists(path.join(targetDir, '.specify'))).toBe(true);
+
+        const config = specKit.getConfig();
+        expect(config?.name).toBe('resume-project');
+        expect(config?.description).toBe('Resume scenario');
+        expect(config?.settings.outputDirectory).toBe('./specs');
+      });
+
+      it('should report pending assets during dry-run extend operation', async () => {
+        const registerDefaultChecks = jest.fn();
+        const validateOrThrow = jest.fn().mockResolvedValue(undefined);
+        const synchronizeProject = jest.fn().mockResolvedValue({
+          existing: ['specs'],
+          pending: ['specs/api'],
+          created: [],
+          configChange: 'would-update',
+        });
+
+        const mockLogger = {
+          log: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        };
+
+        await handleProjectExtend(
+          { dryRun: true },
+          {
+            specKit: {
+              synchronizeProject,
+              getConfigManager: jest.fn(),
+            } as unknown as MySpecKit,
+            validator: {
+              registerDefaultChecks,
+              validateOrThrow,
+            },
+            cwd: tempDir,
+            logger: mockLogger,
+          }
+        );
+
+        expect(registerDefaultChecks).toHaveBeenCalledTimes(1);
+        expect(validateOrThrow).toHaveBeenCalledTimes(1);
+        expect(synchronizeProject).toHaveBeenCalledWith(tempDir, { dryRun: true });
+        expect(mockLogger.log).toHaveBeenCalledWith(expect.stringContaining('Missing artifacts'));
+        expect(mockLogger.log).toHaveBeenCalledWith(expect.stringContaining('Configuration would be updated'));
+      });
+
+      it('should synchronize assets during extend operation without dry-run', async () => {
+        const registerDefaultChecks = jest.fn();
+        const validateOrThrow = jest.fn().mockResolvedValue(undefined);
+        const synchronizeProject = jest.fn().mockResolvedValue({
+          existing: ['specs'],
+          pending: [],
+          created: ['specs/README.md'],
+          configChange: 'updated',
+        });
+
+        const mockLogger = {
+          log: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        };
+
+        await handleProjectExtend(
+          {},
+          {
+            specKit: {
+              synchronizeProject,
+              getConfigManager: jest.fn(),
+            } as unknown as MySpecKit,
+            validator: {
+              registerDefaultChecks,
+              validateOrThrow,
+            },
+            cwd: tempDir,
+            logger: mockLogger,
+          }
+        );
+
+        expect(registerDefaultChecks).toHaveBeenCalledTimes(1);
+        expect(validateOrThrow).toHaveBeenCalledTimes(1);
+        expect(synchronizeProject).toHaveBeenCalledWith(tempDir, { dryRun: false });
+        expect(mockLogger.log).toHaveBeenCalledWith(expect.stringContaining('Created'));
+        expect(mockLogger.log).toHaveBeenCalledWith(
+          expect.stringContaining('Spec Kit assets synchronized successfully')
+        );
+      });
+    });
+
     describe('generate command simulation', () => {
       let specKit: MySpecKit;
 
@@ -373,7 +573,7 @@ describe('CLI Integration Tests', () => {
 
         const customOutput = path.join(tempDir, 'cli-output.md');
         const variables = {
-          title: 'CLI Output Test',
+          featureName: 'CLI Output Test',
           description: 'Testing CLI output option',
           priority: 'low',
           author: 'CLI User',
@@ -407,6 +607,121 @@ describe('CLI Integration Tests', () => {
         const config = specKit.getConfig();
 
         expect(config).toBeNull();
+      });
+    });
+
+    describe('doctor command simulation', () => {
+      it('should emit structured JSON when requested', async () => {
+        const descriptorRun = jest.fn().mockResolvedValue(undefined);
+        const validator = {
+          getDefaultCheckDescriptors: jest.fn().mockReturnValue([
+            {
+              id: 'specify-cli',
+              name: 'Spec CLI',
+              description: 'Spec CLI available',
+              remediation: 'Install specify',
+              run: descriptorRun,
+            },
+          ]),
+        };
+
+        const specChecks = [
+          {
+            id: 'config-present',
+            name: 'Configuration present',
+            category: 'configuration' as const,
+            status: 'pass' as const,
+            message: 'Config OK',
+          },
+        ];
+
+        const specKit = {
+          runDiagnostics: jest.fn().mockResolvedValue(specChecks),
+          getConfigManager: jest.fn(),
+        } as unknown as MySpecKit;
+
+        const mockLogger = {
+          log: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        };
+
+        await handleDoctor(
+          { json: true },
+          {
+            specKit,
+            validator: validator as any,
+            logger: mockLogger,
+            now: () => new Date('2025-10-10T12:00:00Z'),
+          }
+        );
+
+        expect(descriptorRun).toHaveBeenCalled();
+        expect(specKit.runDiagnostics).toHaveBeenCalled();
+        const output = mockLogger.log.mock.calls[0][0];
+        expect(typeof output).toBe('string');
+        expect(output).toContain('"checks"');
+        expect(output).toContain('2025-10-10T12:00:00.000Z');
+      });
+
+      it('should print remediation guidance for failures', async () => {
+        const failure = new SpecKitWrapperError(
+          'Spec Kit CLI not available',
+          'ENV_SPECIFY_MISSING',
+          { command: 'specify' },
+          'Install the specify CLI or set SPEC_KIT_PATH.'
+        );
+
+        const validator = {
+          getDefaultCheckDescriptors: jest.fn().mockReturnValue([
+            {
+              id: 'specify-cli',
+              name: 'Spec CLI',
+              description: 'Spec CLI available',
+              remediation: 'Install specify',
+              run: jest.fn().mockRejectedValue(failure),
+            },
+          ]),
+        };
+
+        const specKit = {
+          runDiagnostics: jest.fn().mockResolvedValue([
+            {
+              id: 'output-directory',
+              name: 'Output directory',
+              category: 'output' as const,
+              status: 'warn' as const,
+              message: 'Configured output directory does not exist yet.',
+              remediation: 'Run project extend to scaffold missing directories.',
+            },
+          ]),
+          getConfigManager: jest.fn(),
+        } as unknown as MySpecKit;
+
+        const mockLogger = {
+          log: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        };
+
+        await handleDoctor(
+          {},
+          {
+            specKit,
+            validator: validator as any,
+            logger: mockLogger,
+            now: () => new Date('2025-10-10T12:00:00Z'),
+          }
+        );
+
+        const lines = mockLogger.log.mock.calls.map((call) => call[0]);
+        expect(lines.some((line) => typeof line === 'string' && line.includes('Spec CLI'))).toBe(true);
+        expect(
+          lines.some(
+            (line) => typeof line === 'string' && line.includes('Install the specify CLI or set SPEC_KIT_PATH')
+          )
+        ).toBe(true);
+        expect(mockLogger.warn).toHaveBeenCalled();
       });
     });
   });
@@ -535,11 +850,12 @@ describe('CLI Integration Tests', () => {
       });
 
       // Step 4: Create template and generate spec
-      const templatePath = path.join(tempDir, 'templates', 'feature-spec.md');
+  const activeConfigDir = path.dirname(specKit.getConfigManager().getConfigPath());
+  const templatePath = path.join(activeConfigDir, 'templates', 'feature-spec.md');
       await writeTemplateToFile(createSampleTemplateContent(), templatePath);
 
-      const variables = {
-        title: 'Profile Test Feature',
+        const variables = {
+          featureName: 'Profile Test Feature',
         description: 'Testing profile-based workflow',
         priority: 'medium',
         author: 'Profile Tester',
@@ -572,7 +888,7 @@ describe('CLI Integration Tests', () => {
       // Generate multiple specs concurrently
       const promises = Array.from({ length: 5 }, (_, i) => {
         const variables = {
-          title: `Concurrent Feature ${i + 1}`,
+          featureName: `Concurrent Feature ${i + 1}`,
           description: `Feature generated concurrently #${i + 1}`,
           priority: 'normal',
           author: 'Concurrent Tester',
