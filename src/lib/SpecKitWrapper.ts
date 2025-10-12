@@ -40,9 +40,12 @@ export class SpecKitWrapper {
       this.initialized = true;
       console.log(chalk.green('✓ Spec-kit wrapper initialized successfully'));
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       throw new SpecKitWrapperError(
-        `Failed to initialize spec-kit wrapper: ${error}`,
-        'INIT_ERROR'
+        `Failed to initialize spec-kit wrapper: ${message}`,
+        'INIT_ERROR',
+        { command: this.specKitPath },
+        'Install the specify CLI or set SPEC_KIT_PATH to the executable before rerunning the command.'
       );
     }
   }
@@ -58,7 +61,12 @@ export class SpecKitWrapper {
     try {
       const config = this.configManager.getConfig();
       if (!config) {
-        throw new SpecKitWrapperError('No configuration found', 'CONFIG_ERROR');
+        throw new SpecKitWrapperError(
+          'No configuration found',
+          'CONFIG_ERROR',
+          undefined,
+          'Run my-spec-kit init or project new to create a configuration profile before generating specs.'
+        );
       }
 
       // Find the template
@@ -66,7 +74,9 @@ export class SpecKitWrapper {
       if (!template) {
         throw new SpecKitWrapperError(
           `Template '${options.templateId}' not found`,
-          'TEMPLATE_NOT_FOUND'
+          'TEMPLATE_NOT_FOUND',
+          { templateId: options.templateId },
+          'List templates with my-spec-kit config or update the template ID in your command.'
         );
       }
 
@@ -78,7 +88,9 @@ export class SpecKitWrapper {
       if (missingVars.length > 0) {
         throw new SpecKitWrapperError(
           `Missing required variables: ${missingVars.join(', ')}`,
-          'VALIDATION_ERROR'
+          'VALIDATION_ERROR',
+          { missing: missingVars },
+          'Provide values for required variables or rerun the command with --interactive.'
         );
       }
 
@@ -118,14 +130,21 @@ export class SpecKitWrapper {
   async addTemplate(template: SpecTemplate): Promise<void> {
     const config = this.configManager.getConfig();
     if (!config) {
-      throw new SpecKitWrapperError('No configuration found', 'CONFIG_ERROR');
+      throw new SpecKitWrapperError(
+        'No configuration found',
+        'CONFIG_ERROR',
+        undefined,
+        'Initialize a configuration with my-spec-kit init before managing templates.'
+      );
     }
 
     // Check if template ID already exists
     if (config.templates.some((t) => t.id === template.id)) {
       throw new SpecKitWrapperError(
         `Template with ID '${template.id}' already exists`,
-        'DUPLICATE_TEMPLATE'
+        'DUPLICATE_TEMPLATE',
+        { templateId: template.id },
+        'Choose a unique template ID or remove the existing template before adding a new one.'
       );
     }
 
@@ -139,12 +158,22 @@ export class SpecKitWrapper {
   async removeTemplate(templateId: string): Promise<void> {
     const config = this.configManager.getConfig();
     if (!config) {
-      throw new SpecKitWrapperError('No configuration found', 'CONFIG_ERROR');
+      throw new SpecKitWrapperError(
+        'No configuration found',
+        'CONFIG_ERROR',
+        undefined,
+        'Load or initialize a configuration profile before removing templates (run my-spec-kit init first).'
+      );
     }
 
     const index = config.templates.findIndex((t) => t.id === templateId);
     if (index === -1) {
-      throw new SpecKitWrapperError(`Template '${templateId}' not found`, 'TEMPLATE_NOT_FOUND');
+      throw new SpecKitWrapperError(
+        `Template '${templateId}' not found`,
+        'TEMPLATE_NOT_FOUND',
+        { templateId },
+        'Verify the template ID with my-spec-kit config and try again.'
+      );
     }
 
     config.templates.splice(index, 1);
@@ -233,7 +262,9 @@ export class SpecKitWrapper {
     if (!(await fs.pathExists(fullPath))) {
       throw new SpecKitWrapperError(
         `Template file not found: ${fullPath}`,
-        'TEMPLATE_FILE_NOT_FOUND'
+        'TEMPLATE_FILE_NOT_FOUND',
+        { templatePath, resolvedPath: fullPath },
+        'Ensure the template file exists at the resolved path or update the template configuration.'
       );
     }
     return fs.readFile(fullPath, 'utf-8');

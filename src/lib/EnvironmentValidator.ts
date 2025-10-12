@@ -12,6 +12,10 @@ export interface ValidationResult {
 
 type ValidationCheck = () => Promise<void>;
 
+export interface DefaultCheckOptions {
+  skipGitCheck?: boolean;
+}
+
 export interface EnvironmentCheckDescriptor {
   id: string;
   name: string;
@@ -46,27 +50,20 @@ export class EnvironmentValidator {
     this.checks.push(check);
   }
 
-  registerDefaultChecks(): void {
-    for (const descriptor of this.getDefaultCheckDescriptors()) {
+  registerDefaultChecks(options?: DefaultCheckOptions): void {
+    for (const descriptor of this.getDefaultCheckDescriptors(options)) {
       this.register(descriptor.run);
     }
   }
 
-  getDefaultCheckDescriptors(): EnvironmentCheckDescriptor[] {
-    return [
+  getDefaultCheckDescriptors(options: DefaultCheckOptions = {}): EnvironmentCheckDescriptor[] {
+    const descriptors: EnvironmentCheckDescriptor[] = [
       {
         id: 'specify-cli',
         name: 'Spec Kit CLI availability',
         description: 'Spec Kit CLI is installed and accessible via PATH or SPEC_KIT_PATH.',
         remediation: 'Install the specify CLI or point SPEC_KIT_PATH to the executable.',
         run: () => this.ensureSpecKitAvailable(),
-      },
-      {
-        id: 'git-repository',
-        name: 'Git repository detected',
-        description: 'Current directory is inside a git repository.',
-        remediation: 'Run "git init" or execute the command inside an existing repository.',
-        run: () => this.ensureGitRepository(),
       },
       {
         id: 'config-writable',
@@ -76,6 +73,18 @@ export class EnvironmentValidator {
         run: () => this.ensureConfigWritable(),
       },
     ];
+
+    if (!options.skipGitCheck) {
+      descriptors.splice(1, 0, {
+        id: 'git-repository',
+        name: 'Git repository detected',
+        description: 'Current directory is inside a git repository.',
+        remediation: 'Run "git init" or execute the command inside an existing repository.',
+        run: () => this.ensureGitRepository(),
+      });
+    }
+
+    return descriptors;
   }
 
   async validate(): Promise<ValidationResult> {

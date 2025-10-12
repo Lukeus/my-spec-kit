@@ -536,6 +536,7 @@ Description: {{ description }}
         await specKitWrapper.removeTemplate('non-existent');
       } catch (error) {
         assertSpecKitWrapperError(error, 'CONFIG_ERROR', 'No configuration found');
+        expect((error as SpecKitWrapperError).remediation).toContain('my-spec-kit init');
       }
     });
 
@@ -565,6 +566,21 @@ Description: {{ description }}
         await specKitWrapper.initialize();
       } catch (error) {
         assertSpecKitWrapperError(error, 'INIT_ERROR');
+        expect((error as SpecKitWrapperError).remediation).toContain('SPEC_KIT_PATH');
+      }
+    });
+
+    it('should include remediation when template files are missing', async () => {
+      await writeConfigToFile(VALID_CONFIG, configPath);
+      await configManager.loadConfig();
+
+      try {
+        await (specKitWrapper as any).loadTemplate('./missing-template.md');
+      } catch (error) {
+        assertSpecKitWrapperError(error, 'TEMPLATE_FILE_NOT_FOUND');
+        expect((error as SpecKitWrapperError).remediation).toContain('Ensure the template file exists');
+        const expectedResolvedPath = path.resolve(path.dirname(configPath), 'missing-template.md');
+        expect((error as SpecKitWrapperError).context?.resolvedPath).toBe(expectedResolvedPath);
       }
     });
   });

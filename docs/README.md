@@ -10,7 +10,7 @@ Welcome to the complete documentation for My Spec Kit! This directory contains a
   - Basic usage patterns
   - Configuration management
   - Templates and customization
-  - Best practices and troubleshooting
+  - Best practices, telemetry, and troubleshooting
 
 ### 🔧 Technical Reference
 - **[API Reference](api-reference.md)** - Comprehensive programmatic API documentation
@@ -27,7 +27,11 @@ Welcome to the complete documentation for My Spec Kit! This directory contains a
   - Programmatic API usage
   - Workflow and integration patterns
 
-## 🎯 Quick Navigation
+### � Operations & Support
+- **[Support Playbook](../SUPPORT.md)** - Post-release review cadence, ticket triage rubric, and remediation checklist
+- **[Changelog](../CHANGELOG.md)** - Release notes and upgrade guidance
+
+## �🎯 Quick Navigation
 
 ### For New Users
 1. Start with the **[User Guide](user-guide.md)** - Getting Started section
@@ -55,6 +59,10 @@ docs/
 ├── user-guide.md       # Complete user guide
 └── api-reference.md    # Technical API reference
 
+root/
+├── CHANGELOG.md        # Release notes and migration highlights
+└── SUPPORT.md          # Post-release review and support playbook
+
 examples/
 ├── README.md           # Examples overview
 ├── 01-cli-usage/       # Command-line examples
@@ -77,6 +85,7 @@ examples/
 | **Team configuration** | [Configuration Examples](../examples/02-configuration/team-config.yaml) |
 | **Troubleshoot issues** | [User Guide - Troubleshooting](user-guide.md#troubleshooting) |
 | **Advanced workflows** | [Workflow Examples](../examples/05-workflows/) |
+| **Telemetry & benchmarks** | [User Guide - Telemetry And Benchmarks](user-guide.md#telemetry-and-benchmarks) |
 
 ### By Experience Level
 

@@ -509,6 +509,108 @@ describe('CLI Integration Tests', () => {
           expect.stringContaining('Spec Kit assets synchronized successfully')
         );
       });
+
+      it('should allow skipping git validation when explicitly requested', async () => {
+        const registerDefaultChecks = jest.fn();
+        const validateOrThrow = jest.fn().mockResolvedValue(undefined);
+        const synchronizeProject = jest.fn().mockResolvedValue({
+          existing: ['specs'],
+          pending: [],
+          created: [],
+          configChange: 'none',
+        });
+
+        const mockLogger = {
+          log: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        };
+
+        await handleProjectExtend(
+          { dryRun: true, noGitCheck: true },
+          {
+            specKit: {
+              synchronizeProject,
+              getConfigManager: jest.fn(),
+            } as unknown as MySpecKit,
+            validator: {
+              registerDefaultChecks,
+              validateOrThrow,
+            },
+            cwd: tempDir,
+            logger: mockLogger,
+          }
+        );
+
+        expect(registerDefaultChecks).toHaveBeenCalledWith({ skipGitCheck: true });
+        expect(validateOrThrow).toHaveBeenCalledTimes(1);
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('Skipping git repository validation')
+        );
+      });
+
+      it('should record metrics for project new flow', async () => {
+        const metricsPath = path.join(tempDir, 'metrics.log');
+        const originalMetricsPath = process.env.MY_SPEC_KIT_METRICS_PATH;
+        process.env.MY_SPEC_KIT_METRICS_PATH = metricsPath;
+
+        try {
+          const registerDefaultChecks = jest.fn();
+          const validateOrThrow = jest.fn().mockResolvedValue(undefined);
+
+          const workspaceRoot = path.join(tempDir, '.metrics-kit');
+          await fs.ensureDir(workspaceRoot);
+
+          const specKit = new MySpecKit(path.join(workspaceRoot, 'config.yaml'));
+          const configManager = specKit.getConfigManager() as any;
+          configManager.profilesPath = path.join(workspaceRoot, 'profiles');
+
+          const logger = {
+            log: jest.fn(),
+            warn: jest.fn(),
+            error: jest.fn(),
+          };
+
+          await handleProjectNew(
+            'metrics-project',
+            {},
+            {
+              specKit,
+              validator: {
+                registerDefaultChecks,
+                validateOrThrow,
+              },
+              filesystem: fs,
+              cwd: tempDir,
+              logger,
+            }
+          );
+
+          const timingLog = logger.log.mock.calls
+            .map((call) => call[0])
+            .find((line) => typeof line === 'string' && line.includes('⏱ Completed'));
+          expect(timingLog).toBeDefined();
+
+          const metricsContent = await fs.readFile(metricsPath, 'utf-8');
+          const entries = metricsContent
+            .trim()
+            .split(/\r?\n/)
+            .filter(Boolean)
+            .map((line) => JSON.parse(line));
+
+          const projectNewEntry = entries.find((entry) => entry.event === 'project-new');
+          expect(projectNewEntry).toBeDefined();
+          expect(projectNewEntry?.durationMs).toBeGreaterThan(0);
+          expect(projectNewEntry?.durationMs).toBeLessThan(5000);
+          expect(projectNewEntry?.status).toBe('success');
+        } finally {
+          if (originalMetricsPath === undefined) {
+            delete process.env.MY_SPEC_KIT_METRICS_PATH;
+          } else {
+            process.env.MY_SPEC_KIT_METRICS_PATH = originalMetricsPath;
+          }
+        }
+      });
     });
 
     describe('generate command simulation', () => {

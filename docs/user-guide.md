@@ -43,6 +43,7 @@ Welcome to My Spec Kit! This guide will help you get started with using My Spec 
    - The environment validator confirms `specify`, git status, and writable config paths before writing files.
    - If `.specify/` or `specs/` already exist, the command resumes setup instead of overwriting contents. Use `--force` only if you intentionally want to ignore other files.
    - On completion the CLI prints follow-up slash commands such as `/speckit.specify` and `/speckit.plan`.
+   - Set `MY_SPEC_KIT_METRICS_PATH=./telemetry/onboarding.ndjson` before running to log onboarding timings for Success Criterion SC-001.
 
 2. **Onboard an existing repository:**
    ```bash
@@ -51,6 +52,7 @@ Welcome to My Spec Kit! This guide will help you get started with using My Spec 
    ```
    - Review the dry-run report for missing directories or configuration updates.
    - Re-run without `--dry-run` to scaffold required assets once the plan looks correct. The command only touches `.specify/` and `specs/` plus the output directory setting.
+   - Use `--no-git-check` only when you understand the risk; the CLI will warn that git validation is skipped and recommends re-running once the repository is initialized.
 
 3. **Check your configuration:**
    ```bash
@@ -149,6 +151,7 @@ my-spec-kit project extend
 ```
 
 The command updates the configuration output directory to `./specs` if needed and then prints recommended slash commands for the next step.
+If git is not yet initialized but you have backups in place, add `--no-git-check` to bypass git verification (a warning will be logged and metrics record the override).
 
 ## Configuration
 
@@ -507,6 +510,12 @@ DEBUG=my-spec-kit:* my-spec-kit generate basic-feature --interactive
 3. **Configuration Size:**
    - Limit number of templates if experiencing slowness
    - Use external template files rather than inline content
+
+### Telemetry And Benchmarks
+
+1. **Enable timing capture:** set `MY_SPEC_KIT_METRICS_PATH` to a writable file before running onboarding commands. Each line contains JSON with `event`, `durationMs`, `status`, and contextual metadata for trend analysis.
+2. **Analyze metrics quickly:** use tools like `jq` or spreadsheets to aggregate durations: `jq 'select(.event=="project-new") | .durationMs' telemetry/onboarding.ndjson`.
+3. **Guard performance in CI:** after `npm run build`, execute `npm run perf:ci` to ensure the CLI help and doctor commands complete within the 5-second objective.
 
 ## Next Steps
 
