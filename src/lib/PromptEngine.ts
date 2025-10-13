@@ -244,15 +244,18 @@ export class PromptEngine {
   /**
    * Merge template default values with provided variables
    */
-  private mergeDefaultValues(template: AIPromptTemplate, variables: Record<string, any>): Record<string, any> {
+  private mergeDefaultValues(
+    template: AIPromptTemplate,
+    variables: Record<string, any>
+  ): Record<string, any> {
     const merged = { ...variables };
-    
+
     for (const variable of template.variables) {
       if (!(variable.name in merged) && variable.defaultValue !== undefined) {
         merged[variable.name] = variable.defaultValue;
       }
     }
-    
+
     return merged;
   }
 
