@@ -40,7 +40,7 @@ export interface ValidationRule {
 export interface AgentConfig {
   id: string;
   name: string;
-  type: 'github-copilot' | 'openai' | 'anthropic' | 'custom';
+  type: 'github-copilot' | 'openai' | 'anthropic' | 'azure-openai' | 'custom';
   apiKey?: string;
   model?: string;
   settings: Record<string, any>;
@@ -186,4 +186,124 @@ export class SpecKitWrapperError extends Error {
     this.context = context;
     this.remediation = remediation;
   }
+}
+
+// Azure OpenAI Integration Types
+export interface AzureOpenAIConfig {
+  endpoint: string;
+  apiKey: string;
+  deploymentName: string;
+  apiVersion: string;
+  maxTokens?: number;
+  temperature?: number;
+  topP?: number;
+  frequencyPenalty?: number;
+  presencePenalty?: number;
+  systemPrompt?: string;
+}
+
+export interface AIPromptTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  category: 'generation' | 'enhancement' | 'validation' | 'custom';
+  template: string;
+  variables: TemplateVariable[];
+  model?: string;
+  maxTokens?: number;
+  temperature?: number;
+}
+
+export interface AIResponse {
+  id: string;
+  content: string;
+  tokensUsed: TokenUsage;
+  model: string;
+  finishReason: 'stop' | 'length' | 'content_filter' | 'error';
+  generatedAt: Date;
+  promptTemplate?: string;
+}
+
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCost?: number;
+}
+
+export interface AIGenerationRequest {
+  prompt: string;
+  templateId?: string;
+  variables?: Record<string, any>;
+  agentId?: string;
+  maxTokens?: number;
+  temperature?: number;
+  systemPrompt?: string;
+  context?: ProjectContext;
+}
+
+export interface AIGenerationResult {
+  success: boolean;
+  response?: AIResponse;
+  error?: SpecKitWrapperError;
+  warnings?: string[];
+}
+
+export interface ProjectContext {
+  projectPath: string;
+  gitBranch?: string;
+  recentFiles?: string[];
+  existingSpecs?: string[];
+  packageInfo?: Record<string, any>;
+}
+
+export interface AIAgentCapabilities {
+  supportsStreaming: boolean;
+  supportsSystemPrompts: boolean;
+  supportsContextWindow: boolean;
+  supportsToolCalls: boolean;
+  maxContextTokens: number;
+  maxTokensPerRequest: number;
+  supportedFormats: ('markdown' | 'yaml' | 'json' | 'text')[];
+}
+
+export interface AIAgentStatus {
+  agentId: string;
+  isAvailable: boolean;
+  lastChecked: Date;
+  error?: string;
+  capabilities: AIAgentCapabilities;
+}
+
+export interface ContextWindow {
+  maxTokens: number;
+  currentTokens: number;
+  chunks: ContextChunk[];
+  isOptimized: boolean;
+}
+
+export interface ContextChunk {
+  id: string;
+  content: string;
+  tokens: number;
+  priority: 'high' | 'medium' | 'low';
+  type: 'system' | 'template' | 'project' | 'user';
+}
+
+export interface AIUsageStats {
+  totalRequests: number;
+  totalTokens: number;
+  totalCost: number;
+  averageTokensPerRequest: number;
+  requestsByAgent: Record<string, number>;
+  lastReset: Date;
+}
+
+export interface AIConfigurationOptions {
+  defaultAgent?: string;
+  costLimit?: number;
+  usageTracking: boolean;
+  contextOptimization: boolean;
+  cacheResponses: boolean;
+  maxCachedResponses: number;
 }

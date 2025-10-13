@@ -9,6 +9,8 @@ import inquirer from 'inquirer';
 import { performance } from 'node:perf_hooks';
 import { MySpecKit } from '../index';
 import {
+  AIGenerationRequest,
+  AgentConfig,
   DoctorCheckResult,
   DoctorReport,
   ProjectSyncResult,
@@ -17,6 +19,8 @@ import {
   SpecTemplate,
 } from '../types';
 import { EnvironmentValidator } from '../lib/EnvironmentValidator';
+import { AIAgentManager } from '../lib/AIAgentManager';
+import { PromptEngine } from '../lib/PromptEngine';
 
 const program = new Command();
 const specKit = new MySpecKit();
@@ -645,6 +649,320 @@ program
     }
   });
 
+// AI command group
+const aiCommand = program
+  .command('ai')
+  .description('AI-powered specification assistance');
+
+// AI Configure command
+aiCommand
+  .command('configure')
+  .description('Configure AI agents and settings')
+  .option('--list', 'List all configured AI agents')
+  .option('--enable <agentId>', 'Enable an AI agent')
+  .option('--disable <agentId>', 'Disable an AI agent')
+  .option('--set-default <agentId>', 'Set default AI agent')
+  .action(async (options) => {
+    const startTime = performance.now();
+    let status: CompletionStatus = 'success';
+    
+    try {
+      console.log(chalk.blue('🤖 AI Configuration'));
+      await specKit.initialize();
+      
+      const configManager = specKit.getConfigManager();
+      
+      if (options.list) {
+        const agents = configManager.getAgents();
+        const defaultAgent = configManager.getDefaultAgent();
+        
+        if (agents.length === 0) {
+          console.log(chalk.yellow('⚠️ No AI agents configured.'));
+          console.log(chalk.gray('Run \'my-spec-kit ai configure\' without options to set up your first agent.'));
+          return;
+        }
+        
+        console.log(chalk.cyan('\n📋 Configured AI Agents:'));
+        agents.forEach(agent => {
+          const isDefault = agent.id === defaultAgent;
+          const status = agent.enabled ? chalk.green('enabled') : chalk.red('disabled');
+          const defaultIndicator = isDefault ? chalk.yellow(' (default)') : '';
+          
+          console.log(`  • ${chalk.white(agent.name)} (${agent.id})`);
+          console.log(`    Type: ${agent.type} | Status: ${status}${defaultIndicator}`);
+        });
+        return;
+      }
+      
+      if (options.enable) {
+        await configManager.setAgentEnabled(options.enable, true);
+        console.log(chalk.green(`✅ Enabled agent: ${options.enable}`));
+        return;
+      }
+      
+      if (options.disable) {
+        await configManager.setAgentEnabled(options.disable, false);
+        console.log(chalk.green(`✅ Disabled agent: ${options.disable}`));
+        return;
+      }
+      
+      if (options.setDefault) {
+        await configManager.setDefaultAgent(options.setDefault);
+        console.log(chalk.green(`✅ Set default agent: ${options.setDefault}`));
+        return;
+      }
+      
+      // Interactive configuration setup
+      console.log(chalk.cyan('\n🛠️ Let\'s set up your first AI agent!'));
+      
+      const { agentType } = await inquirer.prompt([
+        {
+          type: 'list',
+          name: 'agentType',
+          message: 'Which AI provider would you like to configure?',
+          choices: [
+            { name: 'Azure OpenAI (GPT-4, GPT-3.5-turbo)', value: 'azure-openai' },
+            { name: 'OpenAI (Coming Soon)', value: 'openai', disabled: true },
+            { name: 'Anthropic (Coming Soon)', value: 'anthropic', disabled: true },
+          ],
+        },
+      ]);
+      
+      if (agentType === 'azure-openai') {
+        const azureConfig = await promptForAzureOpenAIConfig();
+        
+        const agentConfig: AgentConfig = {
+          id: azureConfig.id,
+          name: azureConfig.name,
+          type: 'azure-openai',
+          enabled: true,
+          settings: {
+            endpoint: azureConfig.endpoint,
+            apiKey: azureConfig.apiKey,
+            deploymentName: azureConfig.deploymentName,
+            apiVersion: azureConfig.apiVersion,
+            maxTokens: azureConfig.maxTokens,
+            temperature: azureConfig.temperature,
+            systemPrompt: azureConfig.systemPrompt,
+          },
+        };
+        
+        await configManager.addOrUpdateAgent(agentConfig);
+        
+        // Set as default if it's the first agent
+        const agents = configManager.getAgents();
+        if (agents.length === 1) {
+          await configManager.setDefaultAgent(agentConfig.id);
+        }
+        
+        console.log(chalk.green(`\n✅ Azure OpenAI agent '${azureConfig.name}' configured successfully!`));
+        console.log(chalk.gray(`Agent ID: ${azureConfig.id}`));
+        console.log(chalk.gray('Next: Try generating a specification with \'my-spec-kit ai generate\''));
+      }
+    } catch (error) {
+      status = 'failure';
+      const message = error instanceof SpecKitWrapperError ? error.message : String(error);
+      console.error(chalk.red('❌ AI configuration failed:'), message);
+      if (error instanceof SpecKitWrapperError && error.remediation) {
+        console.error(chalk.yellow(`💡 ${error.remediation}`));
+      }
+      process.exit(1);
+    } finally {
+      await finalizeCommandMetrics('ai-configure', startTime, console, {}, status);
+    }
+  });
+
+// AI Generate command
+aiCommand
+  .command('generate')
+  .description('Generate specifications with AI assistance')
+  .option('-t, --template <templateId>', 'AI prompt template to use')
+  .option('-o, --output <path>', 'Output file path')
+  .option('-a, --agent <agentId>', 'Specific AI agent to use')
+  .option('--list-templates', 'List available AI prompt templates')
+  .action(async (options) => {
+    const startTime = performance.now();
+    let status: CompletionStatus = 'success';
+    
+    try {
+      console.log(chalk.blue('🤖 AI-Powered Specification Generation'));
+      await specKit.initialize();
+      
+      const configManager = specKit.getConfigManager();
+      const agents = configManager.getEnabledAgents();
+      
+      if (agents.length === 0) {
+        console.error(chalk.red('❌ No AI agents configured or enabled.'));
+        console.log(chalk.yellow('Run \'my-spec-kit ai configure\' to set up an AI agent first.'));
+        process.exit(1);
+      }
+      
+      // Initialize AI components
+      const aiManager = new AIAgentManager();
+      const promptEngine = new PromptEngine();
+      
+      // Load default templates
+      promptEngine.createDefaultTemplates();
+      
+      // Register agents
+      for (const agentConfig of agents) {
+        try {
+          await aiManager.registerAgent(agentConfig);
+        } catch (error) {
+          console.warn(chalk.yellow(`⚠️ Failed to register agent ${agentConfig.id}: ${error}`));
+        }
+      }
+      
+      if (!aiManager.hasAgents()) {
+        console.error(chalk.red('❌ No AI agents are available.'));
+        console.log(chalk.yellow('Check your agent configuration and try again.'));
+        process.exit(1);
+      }
+      
+      if (options.listTemplates) {
+        const templates = promptEngine.getTemplates();
+        
+        console.log(chalk.cyan('\n📋 Available AI Prompt Templates:'));
+        templates.forEach(template => {
+          console.log(`  • ${chalk.white(template.name)} (${template.id})`);
+          console.log(`    Category: ${template.category}`);
+          if (template.description) {
+            console.log(`    ${chalk.gray(template.description)}`);
+          }
+          console.log();
+        });
+        return;
+      }
+      
+      // Select template
+      let templateId = options.template;
+      if (!templateId) {
+        const templates = promptEngine.getTemplates();
+        const { selectedTemplate } = await inquirer.prompt([
+          {
+            type: 'list',
+            name: 'selectedTemplate',
+            message: 'Which type of specification would you like to generate?',
+            choices: templates.map(t => ({
+              name: `${t.name} - ${t.description || 'No description'}`,
+              value: t.id,
+            })),
+          },
+        ]);
+        templateId = selectedTemplate;
+      }
+      
+      const template = promptEngine.getTemplate(templateId);
+      
+      // Collect template variables
+      const variables: Record<string, any> = {};
+      
+      if (template.variables.length > 0) {
+        console.log(chalk.cyan('\n📝 Please provide the following information:'));
+        
+        for (const variable of template.variables) {
+          const prompt: any = {
+            name: variable.name,
+            message: `${variable.name}${variable.description ? ` (${variable.description})` : ''}:`,
+            default: variable.defaultValue,
+            validate: (input: any) => {
+              if (variable.required && !input) {
+                return `${variable.name} is required`;
+              }
+              return true;
+            },
+          };
+          
+          switch (variable.type) {
+            case 'boolean':
+              prompt.type = 'confirm';
+              break;
+            case 'number':
+              prompt.type = 'number';
+              break;
+            default:
+              prompt.type = 'input';
+          }
+          
+          if (variable.validation?.enum) {
+            prompt.type = 'list';
+            prompt.choices = variable.validation.enum;
+          }
+          
+          const { [variable.name]: value } = await inquirer.prompt([prompt]);
+          variables[variable.name] = value;
+        }
+      }
+      
+      // Process template and generate prompt
+      console.log(chalk.blue('\n🧠 Processing template and generating prompt...'));
+      
+      const processedPrompt = await promptEngine.processTemplate(templateId, variables);
+      
+      // Generate AI response
+      console.log(chalk.blue('🤖 Generating specification with AI...'));
+      
+      const aiRequest: AIGenerationRequest = {
+        prompt: processedPrompt,
+        templateId,
+        variables,
+        agentId: options.agent,
+      };
+      
+      const result = await aiManager.generateResponse(aiRequest);
+      
+      if (!result.success) {
+        console.error(chalk.red('❌ AI generation failed:'));
+        console.error(chalk.red(result.error?.message || 'Unknown error'));
+        process.exit(1);
+      }
+      
+      const response = result.response!;
+      
+      // Handle output
+      let outputPath = options.output;
+      if (!outputPath) {
+        const timestamp = new Date().toISOString().slice(0, 10);
+        const sanitizedTemplate = templateId.replace(/[^a-z0-9]/gi, '-');
+        outputPath = `./specs/${sanitizedTemplate}-${timestamp}.md`;
+      }
+      
+      // Ensure output directory exists
+      await fs.ensureDir(path.dirname(outputPath));
+      
+      // Write the specification
+      await fs.writeFile(outputPath, response.content, 'utf-8');
+      
+      // Show success and stats
+      console.log(chalk.green('\n✅ Specification generated successfully!'));
+      console.log(chalk.gray(`📄 Saved to: ${outputPath}`));
+      console.log(chalk.gray(`🤖 Agent: ${response.model}`));
+      console.log(chalk.gray(`📊 Tokens used: ${response.tokensUsed.totalTokens}`));
+      if (response.tokensUsed.estimatedCost) {
+        console.log(chalk.gray(`💰 Estimated cost: $${response.tokensUsed.estimatedCost.toFixed(4)}`));
+      }
+      console.log(chalk.gray(`⏰ Generated at: ${response.generatedAt.toLocaleString()}`));
+      
+      if (result.warnings && result.warnings.length > 0) {
+        console.log(chalk.yellow('\n⚠️ Warnings:'));
+        result.warnings.forEach(warning => {
+          console.log(chalk.yellow(`  • ${warning}`));
+        });
+      }
+      
+    } catch (error) {
+      status = 'failure';
+      const message = error instanceof SpecKitWrapperError ? error.message : String(error);
+      console.error(chalk.red('❌ AI generation failed:'), message);
+      if (error instanceof SpecKitWrapperError && error.remediation) {
+        console.error(chalk.yellow(`💡 ${error.remediation}`));
+      }
+      process.exit(1);
+    } finally {
+      await finalizeCommandMetrics('ai-generate', startTime, console, {}, status);
+    }
+  });
+
 program
   .command('doctor')
   .description('Diagnose environment and configuration issues')
@@ -816,6 +1134,101 @@ function getDefaultVariables(template: SpecTemplate): Record<string, any> {
   });
 
   return variables;
+}
+
+interface AzureOpenAIConfigPrompt {
+  id: string;
+  name: string;
+  endpoint: string;
+  apiKey: string;
+  deploymentName: string;
+  apiVersion: string;
+  maxTokens: number;
+  temperature: number;
+  systemPrompt: string;
+}
+
+async function promptForAzureOpenAIConfig(): Promise<AzureOpenAIConfigPrompt> {
+  console.log(chalk.cyan('\n🔧 Azure OpenAI Configuration'));
+  console.log(chalk.gray('You\'ll need your Azure OpenAI resource details:'));
+  console.log(chalk.gray('  • Endpoint URL'));
+  console.log(chalk.gray('  • API Key'));
+  console.log(chalk.gray('  • Deployment name (model deployment)\n'));
+  
+  const config = await inquirer.prompt([
+    {
+      type: 'input',
+      name: 'name',
+      message: 'Agent name:',
+      default: 'Azure OpenAI GPT-4',
+      validate: (input: string) => input.trim().length > 0 || 'Name is required',
+    },
+    {
+      type: 'input',
+      name: 'endpoint',
+      message: 'Azure OpenAI endpoint URL:',
+      default: 'https://your-resource.openai.azure.com/',
+      validate: (input: string) => {
+        if (!input.trim()) {
+return 'Endpoint is required';
+}
+        try {
+          new URL(input);
+          return true;
+        } catch {
+          return 'Please enter a valid URL';
+        }
+      },
+    },
+    {
+      type: 'password',
+      name: 'apiKey',
+      message: 'API Key:',
+      validate: (input: string) => input.trim().length > 0 || 'API Key is required',
+      mask: '*',
+    },
+    {
+      type: 'input',
+      name: 'deploymentName',
+      message: 'Deployment name:',
+      default: 'gpt-4',
+      validate: (input: string) => input.trim().length > 0 || 'Deployment name is required',
+    },
+    {
+      type: 'input',
+      name: 'apiVersion',
+      message: 'API Version:',
+      default: '2024-02-15-preview',
+    },
+    {
+      type: 'number',
+      name: 'maxTokens',
+      message: 'Maximum tokens per request:',
+      default: 2000,
+      validate: (input: number) => (input > 0 && input <= 128000) || 'Must be between 1 and 128000',
+    },
+    {
+      type: 'number',
+      name: 'temperature',
+      message: 'Temperature (0.0 = deterministic, 1.0 = creative):',
+      default: 0.7,
+      validate: (input: number) => (input >= 0 && input <= 1) || 'Must be between 0.0 and 1.0',
+    },
+    {
+      type: 'input',
+      name: 'systemPrompt',
+      message: 'System prompt (optional):',
+      default: 'You are a helpful assistant for creating technical specifications. Be precise, comprehensive, and follow best practices.',
+    },
+  ]);
+  
+  // Generate a unique ID
+  const id = `azure-openai-${Date.now().toString(36)}`;
+  
+  return {
+    id,
+    ...config,
+  };
 }
 
 // Error handling
