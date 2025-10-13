@@ -1,0 +1,118 @@
+# GitHub Dependabot configuration for My Spec Kit
+# This file configures automatic dependency updates to keep the project secure and up-to-date
+
+version: 2
+updates:
+  # NPM dependencies
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    
+    # Dependency update settings
+    open-pull-requests-limit: 5
+    
+    # Group dependency updates by type
+    groups:
+      # Production dependencies - critical updates
+      production:
+        patterns:
+          - "@azure/*"
+          - "commander"
+          - "inquirer"
+          - "chalk"
+          - "fs-extra"
+          - "yaml"
+          - "zod"
+          - "tiktoken"
+          - "natural"
+        update-types:
+          - "minor"
+          - "patch"
+      
+      # Development dependencies - grouped for easier management
+      development:
+        patterns:
+          - "typescript"
+          - "eslint*"
+          - "prettier"
+          - "jest*"
+          - "@types/*"
+        update-types:
+          - "minor"
+          - "patch"
+      
+      # Security updates - always separate for quick review
+      security:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
+    
+    # Commit message configuration
+    commit-message:
+      prefix: "deps"
+      prefix-development: "deps-dev"
+      include: "scope"
+    
+    # Pull request settings
+    reviewers:
+      - "Lukeus"
+    
+    # Label configuration
+    labels:
+      - "dependencies"
+      - "automated"
+    
+    # Ignore specific packages that need manual updates
+    ignore:
+      - dependency-name: "node"
+        # Ignore Node.js version updates - handled manually
+      - dependency-name: "@types/node"
+        # Only update for major Node.js versions
+        update-types: ["version-update:semver-major"]
+    
+    # Allow updates for vulnerability fixes regardless of version
+    allow:
+      - dependency-type: "all"
+    
+    # Milestone to assign to dependency PRs
+    milestone: 3
+
+  # GitHub Actions dependencies
+  - package-ecosystem: "github-actions"
+    directory: "/.github/workflows"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "07:00"
+      timezone: "UTC"
+    
+    open-pull-requests-limit: 3
+    
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    
+    reviewers:
+      - "Lukeus"
+    
+    labels:
+      - "github-actions"
+      - "ci/cd"
+      - "automated"
+
+# Additional configuration for enhanced security and maintenance
+registries: {}
+
+# Notes for maintainers:
+# 1. Production dependencies are grouped to avoid noise but ensure security updates
+# 2. Development dependencies are grouped separately to distinguish from production changes
+# 3. Security updates are always handled separately for quick review and merge
+# 4. GitHub Actions are updated weekly to ensure latest security and features
+# 5. Node.js updates are ignored to allow manual control over runtime versions
+# 6. All PRs are assigned to the main maintainer for review
+# 7. Dependencies are checked every Monday to start the week with updated packages
