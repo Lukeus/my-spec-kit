@@ -67,7 +67,9 @@ class AzureOpenAIAgent extends AIAgent {
       supportsStreaming: false, // TODO: Implement streaming
       supportsSystemPrompts: true,
       supportsContextWindow: true,
+      supportsToolCalls: false,
       maxContextTokens: 128000, // GPT-4 context window
+      maxTokensPerRequest: 4000,
       supportedFormats: ['markdown', 'yaml', 'json', 'text'],
     };
   }
@@ -127,7 +129,9 @@ class OpenAIAgent extends AIAgent {
       supportsStreaming: false,
       supportsSystemPrompts: true,
       supportsContextWindow: true,
+      supportsToolCalls: false,
       maxContextTokens: 128000,
+      maxTokensPerRequest: 4000,
       supportedFormats: ['markdown', 'yaml', 'json', 'text'],
     };
   }
