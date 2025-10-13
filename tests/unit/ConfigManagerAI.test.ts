@@ -5,16 +5,18 @@ import {
   SpecKitWrapperError,
 } from '../../src/types';
 
-// Mock fs-extra
-jest.mock('fs-extra');
-const mockFs = {
+// Mock fs-extra - define inline to avoid hoisting issues
+jest.mock('fs-extra', () => ({
   ensureDir: jest.fn(),
   writeFile: jest.fn(),
   pathExists: jest.fn(),
   readFile: jest.fn(),
   readdir: jest.fn(),
   stat: jest.fn(),
-} as any;
+}));
+
+// Get mock instance for use in tests
+const mockFs = require('fs-extra');
 
 describe('ConfigManager AI Methods', () => {
   let configManager: ConfigManager;
@@ -129,8 +131,8 @@ describe('ConfigManager AI Methods', () => {
     it('should throw error if no config can be loaded', async () => {
       (configManager as any).config = null;
       
-      // Mock loadConfig to fail
-      mockFs.pathExists.mockResolvedValue(false);
+      // Mock loadConfig to fail - simulate existing file that can't be read
+      mockFs.pathExists.mockResolvedValue(true);
       mockFs.readFile.mockRejectedValue(new Error('File read error'));
 
       await expect(configManager.addOrUpdateAgent(azureAgentConfig)).rejects.toThrow(

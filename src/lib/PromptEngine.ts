@@ -218,8 +218,11 @@ export class PromptEngine {
   ): Promise<string> {
     const template = this.getTemplate(templateId);
 
+    // Merge default values with provided variables
+    const mergedVariables = this.mergeDefaultValues(template, variables);
+
     // Validate required variables
-    this.validateVariables(template, variables);
+    this.validateVariables(template, mergedVariables);
 
     // Start with the template content
     let processedContent = template.template;
@@ -230,12 +233,27 @@ export class PromptEngine {
     }
 
     // Replace user variables
-    processedContent = this.replaceVariables(processedContent, variables);
+    processedContent = this.replaceVariables(processedContent, mergedVariables);
 
     // Replace built-in variables
     processedContent = this.replaceBuiltInVariables(processedContent);
 
     return processedContent;
+  }
+
+  /**
+   * Merge template default values with provided variables
+   */
+  private mergeDefaultValues(template: AIPromptTemplate, variables: Record<string, any>): Record<string, any> {
+    const merged = { ...variables };
+    
+    for (const variable of template.variables) {
+      if (!(variable.name in merged) && variable.defaultValue !== undefined) {
+        merged[variable.name] = variable.defaultValue;
+      }
+    }
+    
+    return merged;
   }
 
   /**
