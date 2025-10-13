@@ -38,7 +38,7 @@ const SpecTemplateSchema = z.object({
 const AgentConfigSchema = z.object({
   id: z.string(),
   name: z.string(),
-  type: z.enum(['github-copilot', 'openai', 'anthropic', 'custom']),
+  type: z.enum(['github-copilot', 'openai', 'anthropic', 'azure-openai', 'custom']),
   apiKey: z.string().optional(),
   model: z.string().optional(),
   settings: z.record(z.any()),
@@ -373,6 +373,212 @@ export class ConfigManager {
   private async saveProfileMetadata(profile: UserConfigProfile): Promise<void> {
     const metaPath = profile.configPath.replace('.yaml', '.meta.json');
     await fs.writeJson(metaPath, profile, { spaces: 2 });
+  }
+
+  /**
+   * Add or update an AI agent configuration
+   */
+  async addOrUpdateAgent(agentConfig: import('../types').AgentConfig): Promise<void> {
+    if (!this.config) {
+      await this.loadConfig();
+    }
+
+    if (!this.config) {
+      throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR');
+    }
+
+    // Validate agent configuration
+    const validatedAgent = AgentConfigSchema.parse(agentConfig);
+
+    // Find existing agent or add new one
+    const existingIndex = this.config.agents.findIndex(agent => agent.id === validatedAgent.id);
+    
+    if (existingIndex >= 0) {
+      this.config.agents[existingIndex] = validatedAgent;
+    } else {
+      this.config.agents.push(validatedAgent);
+    }
+
+    await this.saveConfig();
+  }
+
+  /**
+   * Remove an AI agent configuration
+   */
+  async removeAgent(agentId: string): Promise<boolean> {
+    if (!this.config) {
+      await this.loadConfig();
+    }
+
+    if (!this.config) {
+      throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR');
+    }
+
+    const initialLength = this.config.agents.length;
+    this.config.agents = this.config.agents.filter(agent => agent.id !== agentId);
+    
+    const wasRemoved = this.config.agents.length < initialLength;
+    
+    if (wasRemoved) {
+      await this.saveConfig();
+    }
+    
+    return wasRemoved;
+  }
+
+  /**
+   * Get AI agent configuration by ID
+   */
+  getAgent(agentId: string): import('../types').AgentConfig | undefined {
+    if (!this.config) {
+      return undefined;
+    }
+    
+    return this.config.agents.find(agent => agent.id === agentId);
+  }
+
+  /**
+   * Get all AI agent configurations
+   */
+  getAgents(): import('../types').AgentConfig[] {
+    return this.config?.agents || [];
+  }
+
+  /**
+   * Get enabled AI agent configurations
+   */
+  getEnabledAgents(): import('../types').AgentConfig[] {
+    return this.getAgents().filter(agent => agent.enabled);
+  }
+
+  /**
+   * Set default AI agent
+   */
+  async setDefaultAgent(agentId: string): Promise<void> {
+    if (!this.config) {
+      await this.loadConfig();
+    }
+
+    if (!this.config) {
+      throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR');
+    }
+
+    // Verify agent exists
+    const agent = this.getAgent(agentId);
+    if (!agent) {
+      throw new SpecKitWrapperError(
+        `Agent '${agentId}' not found`,
+        'AGENT_NOT_FOUND',
+        { agentId, availableAgents: this.getAgents().map(a => a.id) }
+      );
+    }
+
+    if (!agent.enabled) {
+      throw new SpecKitWrapperError(
+        `Cannot set disabled agent '${agentId}' as default`,
+        'AGENT_DISABLED',
+        { agentId }
+      );
+    }
+
+    this.config.settings.defaultAgent = agentId;
+    await this.saveConfig();
+  }
+
+  /**
+   * Get default AI agent ID
+   */
+  getDefaultAgent(): string | undefined {
+    return this.config?.settings.defaultAgent;
+  }
+
+  /**
+   * Enable or disable an AI agent
+   */
+  async setAgentEnabled(agentId: string, enabled: boolean): Promise<void> {
+    if (!this.config) {
+      await this.loadConfig();
+    }
+
+    if (!this.config) {
+      throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR');
+    }
+
+    const agent = this.config.agents.find(a => a.id === agentId);
+    if (!agent) {
+      throw new SpecKitWrapperError(
+        `Agent '${agentId}' not found`,
+        'AGENT_NOT_FOUND',
+        { agentId }
+      );
+    }
+
+    agent.enabled = enabled;
+
+    // If disabling the default agent, clear the default
+    if (!enabled && this.config.settings.defaultAgent === agentId) {
+      this.config.settings.defaultAgent = undefined;
+    }
+
+    await this.saveConfig();
+  }
+
+  /**
+   * Update AI agent settings
+   */
+  async updateAgentSettings(agentId: string, settings: Record<string, any>): Promise<void> {
+    if (!this.config) {
+      await this.loadConfig();
+    }
+
+    if (!this.config) {
+      throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR');
+    }
+
+    const agent = this.config.agents.find(a => a.id === agentId);
+    if (!agent) {
+      throw new SpecKitWrapperError(
+        `Agent '${agentId}' not found`,
+        'AGENT_NOT_FOUND',
+        { agentId }
+      );
+    }
+
+    agent.settings = merge(agent.settings, settings);
+    await this.saveConfig();
+  }
+
+  /**
+   * Validate AI agent configuration
+   */
+  validateAgentConfig(agentConfig: any): boolean {
+    try {
+      AgentConfigSchema.parse(agentConfig);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /**
+   * Create a sample Azure OpenAI agent configuration
+   */
+  createAzureOpenAIAgentConfig(id: string, name: string): import('../types').AgentConfig {
+    return {
+      id,
+      name,
+      type: 'azure-openai',
+      enabled: false,
+      settings: {
+        endpoint: 'https://your-resource.openai.azure.com/',
+        apiKey: 'YOUR_API_KEY',
+        deploymentName: 'gpt-4',
+        apiVersion: '2024-02-15-preview',
+        maxTokens: 2000,
+        temperature: 0.7,
+        systemPrompt: 'You are a helpful assistant for creating technical specifications.',
+      },
+    };
   }
 
   /**

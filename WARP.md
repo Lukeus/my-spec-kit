@@ -2,28 +2,42 @@
 
 ## Project Context
 
-This is **My Spec Kit**, a TypeScript-based wrapper application for GitHub's spec-kit toolkit. The project enables users to create personalized spec-driven development workflows with custom templates, configuration profiles, and an intuitive CLI interface.
+This is **My Spec Kit**, a TypeScript-based wrapper application for GitHub's spec-kit toolkit. The project enables users to create personalized spec-driven development workflows with custom templates, configuration profiles, an intuitive CLI interface, and AI-powered specification generation.
+
+**IMPORTANT**: All development must adhere to the project constitution defined in `.specify/memory/constitution.md`. This document provides the foundational principles and operational standards that guide all architectural and implementation decisions.
 
 ### Project Goals
 - Wrap GitHub's spec-kit with a user-friendly TypeScript interface
-- Provide customizable specification templates and workflows
+- Provide AI-enhanced specification generation via Azure OpenAI integration
+- Support customizable specification templates and workflows
 - Support multiple configuration profiles for different projects
-- Offer both CLI and programmatic APIs
+- Offer both CLI and programmatic APIs with AI capabilities
 - Maintain high code quality and comprehensive documentation
+- Enable extensible AI agent architecture for multiple providers
 
 ## Architecture Overview
 
 ```
 my-spec-kit/
 ├── src/
-│   ├── cli/cli.ts              # Main CLI interface using Commander.js
-│   ├── lib/SpecKitWrapper.ts   # Core wrapper for spec-kit functionality  
-│   ├── config/ConfigManager.ts # Configuration and profile management
-│   ├── types/index.ts          # TypeScript type definitions
-│   └── index.ts               # Main library entry point
-├── dist/                      # Compiled JavaScript output
-├── .github/                   # GitHub configuration and Copilot instructions
-└── templates/                 # Default specification templates
+│   ├── cli/cli.ts                    # Main CLI interface using Commander.js
+│   ├── lib/
+│   │   ├── SpecKitWrapper.ts         # Core wrapper for spec-kit functionality
+│   │   ├── AIAgentManager.ts         # AI agent orchestration and management
+│   │   ├── AzureOpenAIService.ts     # Azure OpenAI API integration
+│   │   ├── PromptEngine.ts           # AI prompt template management
+│   │   ├── ascii-art.ts              # CLI branding and visual feedback
+│   │   └── EnvironmentValidator.ts   # System requirements validation
+│   ├── config/ConfigManager.ts       # Configuration and profile management
+│   ├── types/index.ts                # TypeScript type definitions
+│   └── index.ts                     # Main library entry point
+├── dist/                            # Compiled JavaScript output
+├── tests/                           # Comprehensive test suite
+│   ├── unit/                        # Unit tests with 100% coverage
+│   └── integration/                 # End-to-end CLI tests
+├── .specify/memory/                 # Project memory and constitution
+├── .github/                         # GitHub configuration and Copilot instructions
+└── templates/                       # Default specification templates
 ```
 
 ## Development Rules & Guidelines
@@ -45,9 +59,12 @@ my-spec-kit/
 ### File Organization
 - **CLI Commands**: Add new commands to `src/cli/cli.ts`
 - **Core Logic**: Business logic goes in `src/lib/SpecKitWrapper.ts`
+- **AI Services**: AI integration in `src/lib/AzureOpenAIService.ts` and `src/lib/AIAgentManager.ts`
+- **Prompt Management**: AI templates and processing in `src/lib/PromptEngine.ts`
 - **Configuration**: Profile and config management in `src/config/ConfigManager.ts`
 - **Types**: Shared interfaces and types in `src/types/index.ts`
 - **Templates**: Default templates in root `templates/` directory
+- **Tests**: Comprehensive unit and integration tests in `tests/`
 
 ### Code Style Preferences
 - **Line Length**: Maximum 100 characters (configured in Prettier)
@@ -78,11 +95,72 @@ program
 ```
 
 ### User Experience Guidelines
-- Use emoji and colors for visual feedback (✅ ❌ 🌱 ⚙️ 📝)
-- Provide progress indicators for long operations
+- Use emoji and colors for visual feedback (✅ ❌ 🌱 ⚙️ 📝 🤖)
+- Provide progress indicators for long operations, especially AI generation
 - Show helpful suggestions when commands fail
 - Support both interactive and non-interactive modes
 - Include comprehensive `--help` documentation
+- Display AI generation progress with clear status indicators
+- Provide cost estimates and usage tracking for AI operations
+
+## AI Integration Architecture
+
+### AI Service Principles
+- **Extensible Design**: Support multiple AI providers (Azure OpenAI, OpenAI, Anthropic, etc.)
+- **Graceful Degradation**: Core functionality works without AI services
+- **Cost Awareness**: Track usage, estimate costs, implement caching
+- **Security First**: Never log API keys, sanitize inputs/outputs
+- **Health Monitoring**: Regular health checks and status reporting
+
+### Agent Management Pattern
+```typescript
+// Register AI agents with proper configuration
+const agentConfig: AgentConfig = {
+  id: 'azure-openai-prod',
+  name: 'Azure OpenAI Production',
+  type: 'azure-openai',
+  enabled: true,
+  settings: {
+    endpoint: process.env.AZURE_OPENAI_ENDPOINT,
+    apiKey: process.env.AZURE_OPENAI_KEY,
+    deploymentName: 'gpt-4',
+    maxTokens: 2000,
+    temperature: 0.7,
+  },
+};
+
+await aiManager.registerAgent(agentConfig);
+```
+
+### AI Service Requirements
+- **Initialization**: Async initialization with health checks
+- **Response Caching**: Implement caching to reduce API costs
+- **Usage Tracking**: Monitor tokens, requests, and costs
+- **Error Handling**: Comprehensive error handling with context
+- **Configuration**: Support dynamic configuration updates
+- **Status Reporting**: Real-time availability and capability reporting
+
+### Prompt Engineering Standards
+- **Template Variables**: Support strongly-typed variable substitution
+- **Context Injection**: Include project context (git branch, recent files, etc.)
+- **Format Support**: Generate markdown, YAML, JSON specifications
+- **Validation**: Validate generated content before file operations
+- **Versioning**: Support prompt template versioning and migration
+
+### AI CLI Commands
+```bash
+# Configure AI agents
+my-spec-kit ai configure --provider azure-openai
+
+# Generate specifications with AI
+my-spec-kit ai generate --template api-spec --context auto
+
+# Check AI service health
+my-spec-kit ai status
+
+# View usage statistics
+my-spec-kit ai usage --agent azure-openai-prod
+```
 
 ## Configuration Management
 
@@ -158,39 +236,55 @@ async updateConfig(updates: Partial<SpecKitConfig>): Promise<void> {
 - `yaml`: YAML processing - use for configuration files
 - `zod`: Schema validation - use for all data validation
 
+### AI Integration Dependencies
+- `@azure/openai`: Azure OpenAI API client - primary AI service integration
+- `@azure/identity`: Azure authentication - secure credential management
+- `tiktoken`: Token counting - accurate usage tracking and cost estimation
+- `natural`: Natural language processing - text analysis and processing
+
 ### Development Tools
 - `typescript`: Language support - maintain strict configuration
 - `eslint`: Code linting - fix all lint issues before commits
 - `prettier`: Code formatting - run before all commits
 - `jest`: Testing framework - write tests for all public APIs
 
-## Testing Strategy (Future Implementation)
+## Testing Strategy (Implemented with 100% Coverage)
 
 ### Unit Tests
-- Test all public methods in isolation
-- Mock external dependencies (file system, child processes)
-- Verify error conditions and edge cases
+- Test all public methods in isolation with 100% coverage requirement
+- Mock external dependencies (file system, child processes, AI APIs)
+- Verify error conditions and edge cases, especially for AI services
 - Test TypeScript type safety and validation
+- **AI Service Testing**: Comprehensive mocking of AI API responses
+- **Agent Configuration**: Test all agent types and configuration validation
+- **Prompt Processing**: Test template variable substitution and validation
 
 ### Integration Tests
 - Test complete CLI workflows end-to-end
 - Verify file operations and configuration management
-- Test template processing and generation
+- Test template processing and AI-powered generation
 - Validate cross-platform functionality
+- **AI Integration**: Test AI command flows with mocked services
+- **Error Scenarios**: Test AI service failures and fallback behavior
 
 ### Test Organization
 ```
 tests/
-├── unit/
-│   ├── ConfigManager.test.ts
-│   ├── SpecKitWrapper.test.ts
-│   └── cli.test.ts
-├── integration/
-│   ├── full-workflow.test.ts
-│   └── template-generation.test.ts
-└── fixtures/
-    ├── configs/
-    └── templates/
+├── unit/                          # 100% coverage unit tests
+│   ├── ConfigManager.test.ts       # Core configuration tests
+│   ├── ConfigManagerAI.test.ts     # AI configuration tests
+│   ├── SpecKitWrapper.test.ts      # Core wrapper tests
+│   ├── AzureOpenAIService.test.ts  # AI service tests
+│   ├── AIAgentManager.test.ts      # Agent management tests
+│   ├── PromptEngine.test.ts        # Prompt template tests
+│   ├── ASCIIArt.test.ts           # CLI branding tests
+│   ├── EnvironmentValidator.test.ts # System validation tests
+│   └── types.test.ts              # Type definition tests
+├── integration/                  # End-to-end workflow tests
+│   └── cli.test.ts                # Complete CLI integration
+└── fixtures/                    # Test data and mocks
+    ├── configs/                   # Sample configurations
+    └── templates/                 # Test templates
 ```
 
 ## Deployment & Distribution
@@ -245,11 +339,13 @@ tests/
 ## Contribution Guidelines
 
 ### Before Making Changes
-1. Read this WARP.md file completely
-2. Understand the existing architecture
-3. Follow the established patterns and conventions
-4. Write tests for new functionality
-5. Update documentation as needed
+1. **Read the Constitution**: Review `.specify/memory/constitution.md` for foundational principles
+2. Read this WARP.md file completely
+3. Understand the existing architecture, especially AI integration patterns
+4. Follow the established patterns and conventions
+5. Write comprehensive tests for new functionality (100% coverage for AI services)
+6. Update documentation as needed
+7. Ensure AI features include proper error handling and fallback behavior
 
 ### Code Review Checklist
 - [ ] TypeScript compilation successful
@@ -270,4 +366,6 @@ For questions about this project's architecture, patterns, or conventions:
 
 ---
 
-**Remember**: This is a CLI tool that should feel natural and helpful to developers using spec-driven development workflows. Always prioritize user experience and code quality.
+**Remember**: This is an AI-enhanced CLI tool that should feel natural and helpful to developers using spec-driven development workflows. Always prioritize user experience, code quality, and responsible AI integration. AI features should enhance rather than replace core functionality, with clear cost transparency and graceful degradation when AI services are unavailable.
+
+**Constitution Compliance**: All development must align with the principles and standards defined in `.specify/memory/constitution.md`. When in doubt, refer to the constitution for architectural guidance.
