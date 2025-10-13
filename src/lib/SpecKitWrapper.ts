@@ -294,10 +294,11 @@ export class SpecKitWrapper {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const extension = template.outputFormat === 'markdown' ? '.md' : `.${template.outputFormat}`;
     const uniqueSuffix = randomUUID().split('-')[0];
-    const sanitizedName = template.name
-      .trim()
-      .replace(/[^a-zA-Z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'spec';
+    const sanitizedName =
+      template.name
+        .trim()
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'spec';
 
     return path.join(outputDir, `${sanitizedName}-${timestamp}-${uniqueSuffix}${extension}`);
   }

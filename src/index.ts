@@ -1,11 +1,6 @@
 import { SpecKitWrapper } from './lib/SpecKitWrapper';
 import { ConfigManager } from './config/ConfigManager';
-import {
-  DoctorCheckResult,
-  ProjectSyncOptions,
-  ProjectSyncResult,
-  SpecKitConfig,
-} from './types';
+import { DoctorCheckResult, ProjectSyncOptions, ProjectSyncResult, SpecKitConfig } from './types';
 
 /**
  * Main entry point for the My Spec Kit application
