@@ -391,8 +391,8 @@ export class ConfigManager {
     const validatedAgent = AgentConfigSchema.parse(agentConfig);
 
     // Find existing agent or add new one
-    const existingIndex = this.config.agents.findIndex(agent => agent.id === validatedAgent.id);
-    
+    const existingIndex = this.config.agents.findIndex((agent) => agent.id === validatedAgent.id);
+
     if (existingIndex >= 0) {
       this.config.agents[existingIndex] = validatedAgent;
     } else {
@@ -415,14 +415,14 @@ export class ConfigManager {
     }
 
     const initialLength = this.config.agents.length;
-    this.config.agents = this.config.agents.filter(agent => agent.id !== agentId);
-    
+    this.config.agents = this.config.agents.filter((agent) => agent.id !== agentId);
+
     const wasRemoved = this.config.agents.length < initialLength;
-    
+
     if (wasRemoved) {
       await this.saveConfig();
     }
-    
+
     return wasRemoved;
   }
 
@@ -433,8 +433,8 @@ export class ConfigManager {
     if (!this.config) {
       return undefined;
     }
-    
-    return this.config.agents.find(agent => agent.id === agentId);
+
+    return this.config.agents.find((agent) => agent.id === agentId);
   }
 
   /**
@@ -448,7 +448,7 @@ export class ConfigManager {
    * Get enabled AI agent configurations
    */
   getEnabledAgents(): import('../types').AgentConfig[] {
-    return this.getAgents().filter(agent => agent.enabled);
+    return this.getAgents().filter((agent) => agent.enabled);
   }
 
   /**
@@ -466,11 +466,10 @@ export class ConfigManager {
     // Verify agent exists
     const agent = this.getAgent(agentId);
     if (!agent) {
-      throw new SpecKitWrapperError(
-        `Agent '${agentId}' not found`,
-        'AGENT_NOT_FOUND',
-        { agentId, availableAgents: this.getAgents().map(a => a.id) }
-      );
+      throw new SpecKitWrapperError(`Agent '${agentId}' not found`, 'AGENT_NOT_FOUND', {
+        agentId,
+        availableAgents: this.getAgents().map((a) => a.id),
+      });
     }
 
     if (!agent.enabled) {
@@ -504,13 +503,9 @@ export class ConfigManager {
       throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR');
     }
 
-    const agent = this.config.agents.find(a => a.id === agentId);
+    const agent = this.config.agents.find((a) => a.id === agentId);
     if (!agent) {
-      throw new SpecKitWrapperError(
-        `Agent '${agentId}' not found`,
-        'AGENT_NOT_FOUND',
-        { agentId }
-      );
+      throw new SpecKitWrapperError(`Agent '${agentId}' not found`, 'AGENT_NOT_FOUND', { agentId });
     }
 
     agent.enabled = enabled;
@@ -535,13 +530,9 @@ export class ConfigManager {
       throw new SpecKitWrapperError('No configuration loaded', 'NO_CONFIG_ERROR');
     }
 
-    const agent = this.config.agents.find(a => a.id === agentId);
+    const agent = this.config.agents.find((a) => a.id === agentId);
     if (!agent) {
-      throw new SpecKitWrapperError(
-        `Agent '${agentId}' not found`,
-        'AGENT_NOT_FOUND',
-        { agentId }
-      );
+      throw new SpecKitWrapperError(`Agent '${agentId}' not found`, 'AGENT_NOT_FOUND', { agentId });
     }
 
     agent.settings = merge(agent.settings, settings);

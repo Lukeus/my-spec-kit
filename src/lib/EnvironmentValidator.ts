@@ -42,8 +42,7 @@ export class EnvironmentValidator {
     private readonly configManager: ConfigManager,
     private readonly options: EnvironmentValidatorOptions = {}
   ) {
-    this.specKitCommand =
-      options.specKitCommand || process.env.SPEC_KIT_PATH || 'specify';
+    this.specKitCommand = options.specKitCommand || process.env.SPEC_KIT_PATH || 'specify';
   }
 
   register(check: ValidationCheck): void {
@@ -185,10 +184,7 @@ export class EnvironmentValidator {
         if (code === 0) {
           resolve();
         } else {
-          reject(
-            capturedError ||
-              new Error(`Command "${command}" exited with code ${code}`)
-          );
+          reject(capturedError || new Error(`Command "${command}" exited with code ${code}`));
         }
       });
     });

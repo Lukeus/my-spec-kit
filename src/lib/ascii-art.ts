@@ -108,10 +108,10 @@ export class ASCIIArt {
   static getProgressBar(percentage: number, width = 40): string {
     const filled = Math.round((percentage / 100) * width);
     const empty = width - filled;
-    
+
     const bar = '█'.repeat(filled) + '░'.repeat(empty);
     const percent = Math.round(percentage);
-    
+
     return `${chalk.cyan('[')}${chalk.green(bar)}${chalk.cyan(']')} ${chalk.yellow(`${percent}%`)}`;
   }
 
@@ -128,32 +128,38 @@ export class ASCIIArt {
    */
   static getBox(content: string, title?: string): string {
     const lines = content.split('\n');
-    const maxLength = Math.max(...lines.map(line => line.length), title?.length || 0);
+    const maxLength = Math.max(...lines.map((line) => line.length), title?.length || 0);
     const width = Math.max(maxLength + 4, 20);
-    
+
     let result = '';
-    
+
     // Top border
     result += chalk.cyan('╔') + chalk.cyan('═'.repeat(width - 2)) + chalk.cyan('╗') + '\n';
-    
+
     // Title if provided
     if (title) {
       const padding = Math.max(0, width - 4 - title.length);
       const leftPad = Math.floor(padding / 2);
       const rightPad = padding - leftPad;
-      result += chalk.cyan('║') + ' '.repeat(leftPad) + chalk.bold(title) + ' '.repeat(rightPad) + chalk.cyan('║') + '\n';
+      result +=
+        chalk.cyan('║') +
+        ' '.repeat(leftPad) +
+        chalk.bold(title) +
+        ' '.repeat(rightPad) +
+        chalk.cyan('║') +
+        '\n';
       result += chalk.cyan('╠') + chalk.cyan('═'.repeat(width - 2)) + chalk.cyan('╣') + '\n';
     }
-    
+
     // Content lines
     for (const line of lines) {
       const padding = width - 4 - line.length;
       result += chalk.cyan('║') + ' ' + line + ' '.repeat(padding + 1) + chalk.cyan('║') + '\n';
     }
-    
+
     // Bottom border
     result += chalk.cyan('╚') + chalk.cyan('═'.repeat(width - 2)) + chalk.cyan('╝');
-    
+
     return result;
   }
 
@@ -161,18 +167,26 @@ export class ASCIIArt {
    * Welcome message with logo
    */
   static getWelcome(): string {
-    return this.getLogo() + '\n' + 
-           chalk.gray('    Streamline your specification workflow with AI assistance\n') +
-           this.getDivider() + '\n';
+    return (
+      this.getLogo() +
+      '\n' +
+      chalk.gray('    Streamline your specification workflow with AI assistance\n') +
+      this.getDivider() +
+      '\n'
+    );
   }
 
   /**
    * AI welcome message
    */
   static getAIWelcome(): string {
-    return this.getAILogo() + '\n' + 
-           chalk.gray('    Transform your ideas into comprehensive specifications\n') +
-           this.getDivider() + '\n';
+    return (
+      this.getAILogo() +
+      '\n' +
+      chalk.gray('    Transform your ideas into comprehensive specifications\n') +
+      this.getDivider() +
+      '\n'
+    );
   }
 
   /**
@@ -182,7 +196,7 @@ export class ASCIIArt {
     const symbols = ['🎉', '✨', '🎊', '🌟', '💫'];
     const line1 = symbols.map(() => symbols[Math.floor(Math.random() * symbols.length)]).join(' ');
     const line2 = symbols.map(() => symbols[Math.floor(Math.random() * symbols.length)]).join(' ');
-    
+
     return chalk.yellow(`
     ${line1}
     ${chalk.green('    🎯 Specification Generated Successfully! 🎯')}

@@ -1,11 +1,11 @@
 import { encoding_for_model } from 'tiktoken';
 import {
+  AIAgentCapabilities,
+  AIAgentStatus,
   AIGenerationRequest,
   AIGenerationResult,
   AIResponse,
   AIUsageStats,
-  AIAgentCapabilities,
-  AIAgentStatus,
   AzureOpenAIConfig,
   SpecKitWrapperError,
   TokenUsage,
@@ -62,16 +62,8 @@ export class AzureOpenAIService {
       );
     }
 
-    try {
-      // TODO: Implement actual health check
-      return true;
-    } catch (error) {
-      throw new SpecKitWrapperError(
-        `Azure OpenAI health check failed: ${error}`,
-        'HEALTH_CHECK_FAILED',
-        { error }
-      );
-    }
+    // TODO: Implement actual health check
+    return true;
   }
 
   /**
@@ -127,7 +119,9 @@ export class AzureOpenAIService {
       return {
         success: true,
         response,
-        warnings: ['This is a placeholder response. Azure OpenAI integration is not fully implemented.'],
+        warnings: [
+          'This is a placeholder response. Azure OpenAI integration is not fully implemented.',
+        ],
       };
     } catch (error) {
       return {
@@ -140,8 +134,6 @@ export class AzureOpenAIService {
       };
     }
   }
-
-
 
   /**
    * Estimate token count for text
@@ -157,7 +149,6 @@ export class AzureOpenAIService {
       return Math.ceil(text.length / 4);
     }
   }
-
 
   /**
    * Generate cache key for request
@@ -180,7 +171,6 @@ export class AzureOpenAIService {
   private generateResponseId(): string {
     return `azure-openai-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   }
-
 
   /**
    * Update usage statistics
@@ -236,6 +226,7 @@ export class AzureOpenAIService {
    * Get current configuration (without sensitive data)
    */
   getConfig(): Omit<AzureOpenAIConfig, 'apiKey'> {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars, no-unused-vars
     const { apiKey: _, ...safeConfig } = this.config;
     return safeConfig;
   }

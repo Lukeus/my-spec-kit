@@ -1,0 +1,41 @@
+{
+  // Audit CI configuration for My Spec Kit
+  // This file configures security vulnerability checking in CI/CD pipeline
+  
+  // Audit levels to fail the build on
+  "moderate": true,
+  "high": true,
+  "critical": true,
+  
+  // Skip audit for development dependencies in production builds
+  "skip-dev": true,
+  
+  // Package advisories to skip (use with caution)
+  "skip-advisories": [
+    // Add advisory IDs here if needed
+    // Example: "1000000"
+  ],
+  
+  // Paths to skip during audit (typically test files and dev dependencies)
+  "skip-paths": [
+    "tests/",
+    "docs/",
+    "examples/"
+  ],
+  
+  // Additional configuration
+  "allow-failing": false,
+  "output-format": "text",
+  
+  // Registry configuration
+  "registry": "https://registry.npmjs.org/",
+  
+  // Timeout configuration (in milliseconds)
+  "timeout": 30000,
+  
+  // Notes for maintainers:
+  // 1. This config ensures that moderate+ vulnerabilities fail the CI build
+  // 2. Development dependencies are skipped in production audits
+  // 3. Use skip-advisories sparingly and document the reason
+  // 4. Regular review of security policies is recommended
+}

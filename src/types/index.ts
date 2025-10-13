@@ -174,12 +174,7 @@ export class SpecKitWrapperError extends Error {
   context?: Record<string, any>;
   remediation?: string;
 
-  constructor(
-    message: string,
-    code: string,
-    context?: Record<string, any>,
-    remediation?: string
-  ) {
+  constructor(message: string, code: string, context?: Record<string, any>, remediation?: string) {
     super(message);
     this.name = 'SpecKitWrapperError';
     this.code = code;

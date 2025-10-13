@@ -297,7 +297,14 @@ describe('AIAgentManager', () => {
       mockService.mockImplementationOnce(() => ({
         initialize: jest.fn().mockResolvedValue(undefined),
         generateResponse: jest.fn().mockRejectedValue(new Error('Generation failed')),
-        getUsageStats: jest.fn().mockReturnValue({}),
+        getUsageStats: jest.fn().mockReturnValue({
+          totalRequests: 1,
+          totalTokens: 30,
+          totalCost: 0.001,
+          averageTokensPerRequest: 30,
+          requestsByAgent: {},
+          lastReset: new Date(),
+        }),
         healthCheck: jest.fn().mockResolvedValue(true),
       }));
 
@@ -373,15 +380,21 @@ describe('AIAgentManager', () => {
       mockService.mockImplementation(() => ({
         initialize: jest.fn().mockResolvedValue(undefined),
         generateResponse: jest.fn(),
-        getUsageStats: jest.fn().mockReturnValue({}),
-        healthCheck: jest.fn().mockResolvedValue(true),
+        getUsageStats: jest.fn().mockReturnValue({
+          totalRequests: 1,
+          totalTokens: 30,
+          totalCost: 0.001,
+          averageTokensPerRequest: 30,
+          requestsByAgent: {},
+          lastReset: new Date(),
+        }),
+        healthCheck: jest.fn().mockRejectedValue(new Error('Status check failed')),
         getCapabilities: jest.fn().mockReturnValue({
           supportsSystemPrompts: true,
           supportsContextWindow: true,
           maxContextTokens: 128000,
           supportedFormats: ['markdown'],
         }),
-        getStatus: jest.fn().mockRejectedValue(new Error('Status check failed')),
       }));
       
       require('../../src/lib/AzureOpenAIService').AzureOpenAIService = mockService;

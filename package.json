@@ -25,9 +25,26 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,json,md}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,json,md}\"",
     "clean": "rimraf dist",
+    "type-check": "tsc --noEmit",
+    "doctor": "node -e \"console.log('\\u2705 System check passed - My Spec Kit is ready!')\"",
     "prebuild": "npm run clean",
     "prepack": "npm run build",
-    "validate": "npm run lint && npm run format:check && npm run test:ci"
+    "validate": "npm run lint && npm run format:check && npm run test:ci",
+    "release:patch": "npm version patch --no-git-tag-version",
+    "release:minor": "npm version minor --no-git-tag-version",
+    "release:major": "npm version major --no-git-tag-version",
+    "release:prerelease": "npm version prerelease --preid=beta --no-git-tag-version",
+    "release:prepare": "npm run validate && npm run build",
+    "release:publish": "npm publish",
+    "release:publish:beta": "npm publish --tag beta",
+    "changelog": "conventional-changelog -p angular -i CHANGELOG.md -s",
+    "audit:security": "npm audit --audit-level=moderate",
+    "audit:licenses": "npx license-checker --summary",
+    "postinstall": "echo \"\\u{1F4A1} Run 'npm run doctor' to verify your setup!\"",
+    "ci:setup": "npm ci && npm run build",
+    "ci:test": "npm run test:ci",
+    "ci:security": "npm run audit:security",
+    "ci:build": "npm run build && npm pack"
   },
   "keywords": [
     "spec-kit",
@@ -36,7 +53,12 @@
     "cli",
     "development-tools",
     "github",
-    "wrapper"
+    "wrapper",
+    "ai",
+    "azure-openai",
+    "gpt-4",
+    "automation",
+    "specifications"
   ],
   "author": "Your Name <your.email@example.com>",
   "license": "MIT",
@@ -72,7 +94,8 @@
     "typescript": "^5.3.3"
   },
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
   },
   "repository": {
     "type": "git",

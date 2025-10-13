@@ -5,15 +5,17 @@ import {
   ProjectContext,
 } from '../../src/types';
 
-// Mock fs-extra
-jest.mock('fs-extra');
-const mockFs = {
+// Mock fs-extra - define inline to avoid hoisting issues
+jest.mock('fs-extra', () => ({
   readdir: jest.fn(),
   stat: jest.fn(),
   readFile: jest.fn(),
   writeFile: jest.fn(),
   ensureDir: jest.fn(),
-} as any;
+}));
+
+// Get mock instance for use in tests
+const mockFs = require('fs-extra');
 
 describe('PromptEngine', () => {
   let engine: PromptEngine;
